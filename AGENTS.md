@@ -135,7 +135,8 @@ bytecode, resources or extension behavior work on the target app.
 ## Git and release workflow
 
 - Use a feature branch and a pull request targeting `dev`; do not push directly
-  to `main` or `dev`. The workflow opens a PR from `dev` to `main` when needed.
+  to `main` or `dev`. Promote reviewed changes by manually opening a PR from
+  `dev` to `main`.
   Never bypass branch rules, self-approve, merge, tag or publish a release
   unless explicitly authorized by the repository owner.
 - Keep pull request CI read-only. Do not expose credentials, use privileged

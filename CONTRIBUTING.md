@@ -49,6 +49,5 @@ builds may need repository access to Morphe's GitHub Packages registry; if
 dependency resolution fails, investigate package permissions rather than
 introducing a privileged secret into fork workflows.
 
-The automated dev-to-main PR workflow does not approve or merge contributions.
-If GitHub disallows bot-created PRs, open the promotion PR manually instead of
-granting the general Actions token approval privileges.
+Open the dev-to-main promotion PR manually. Do not grant the general Actions
+token permission to create or approve pull requests.
