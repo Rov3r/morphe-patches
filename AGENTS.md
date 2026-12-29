@@ -134,9 +134,13 @@ bytecode, resources or extension behavior work on the target app.
 
 ## Git and release workflow
 
-- Prefer small, focused changes on `dev` or a feature branch targeting
-  `dev`. The workflow opens a PR from `dev` to `main` when needed.
-  Do not merge, tag or publish a release unless asked.
+- Use a feature branch and a pull request targeting `dev`; do not push directly
+  to `main` or `dev`. The workflow opens a PR from `dev` to `main` when needed.
+  Never bypass branch rules, self-approve, merge, tag or publish a release
+  unless explicitly authorized by the repository owner.
+- Keep pull request CI read-only. Do not expose credentials, use privileged
+  pull_request_target builds, change code owners, or weaken protection rules.
+  See `CONTRIBUTING.md` for the maintainer's security and release migration guide.
 - Use Conventional Commits, e.g. `fix(vsco): ...`, `feat(vsco): ...`,
   `bump(vsco): ...` for verified app-version support, or `docs: ...` /
   `chore: ...` for non-release maintenance. Commit types influence
