@@ -1,3 +1,9 @@
+## [0.0.12-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.0.11...v0.0.12-dev.1) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **ci:** preserve branch history during release backmerges ([0808e93](https://github.com/Rov3r/morphe-patches/commit/0808e9318fa44745cf99deb3fd200ed737317ea8))
+
 ## [0.0.11](https://github.com/Rov3r/morphe-patches/compare/v0.0.10...v0.0.11) (2026-12-30)
 
 ### 🐛 Bug Fixes

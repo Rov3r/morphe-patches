@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T14:52:40",
-  "description": "## [0.0.11](https://github.com/Rov3r/morphe-patches/compare/v0.0.10...v0.0.11) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **ci:** restore compatible semantic-release dependencies ([0b542f3](https://github.com/Rov3r/morphe-patches/commit/0b542f31c29d158fa8bf754d85658dcab0833dae))\n* **ci:** run locked semantic-release directly ([5cbef11](https://github.com/Rov3r/morphe-patches/commit/5cbef11da356daf3f90b73cfbb6a1836b8c5506a))\n\n### 🚀 Updated App Support\n\n* **vsco:** support VSCO 508 ([749df1f](https://github.com/Rov3r/morphe-patches/commit/749df1f9069d3ac7666c5bc158e21575f1c81b3f))",
-  "download_url": "https://github.com/Rov3r/morphe-patches/releases/download/v0.0.11/patches-0.0.11.mpp",
+  "created_at": "2026-12-30T15:02:52",
+  "description": "## [0.0.12-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.0.11...v0.0.12-dev.1) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **ci:** preserve branch history during release backmerges ([0808e93](https://github.com/Rov3r/morphe-patches/commit/0808e9318fa44745cf99deb3fd200ed737317ea8))",
+  "download_url": "https://github.com/Rov3r/morphe-patches/releases/download/v0.0.12-dev.1/patches-0.0.12-dev.1.mpp",
   "signature_download_url": "",
-  "version": "0.0.11"
+  "version": "0.0.12-dev.1"
 }
