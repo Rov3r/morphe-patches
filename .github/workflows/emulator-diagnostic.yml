@@ -71,8 +71,17 @@ jobs:
           if ! "$emulator" -accel-check >/dev/null 2>&1; then
             unavailable "Emulator hardware acceleration check failed"
           fi
-          if ! echo no | avdmanager create avd -n patch-health -k 'system-images;android-35;google_apis;x86_64' >/dev/null 2>&1; then
+          export ANDROID_USER_HOME="$RUNNER_TEMP/patch-health/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          if ! echo no | avdmanager create avd -n patch-health -k 'system-images;android-35;google_apis;x86_64' -p "$ANDROID_AVD_HOME/patch-health.avd"; then
             unavailable "AVD creation failed"
+          fi
+          ls -la "$ANDROID_AVD_HOME"
+          "$emulator" -list-avds
+          if [[ ! -f "$ANDROID_AVD_HOME/patch-health.ini" ]]; then
+            unavailable "AVD metadata not created in explicit directory"
           fi
           # Use the current software renderer rather than deprecated swiftshader_indirect.
           "$emulator" -avd patch-health -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim -gpu "$RENDERER" -accel on >"$RUNNER_TEMP/patch-health/emulator.log" 2>&1 &
