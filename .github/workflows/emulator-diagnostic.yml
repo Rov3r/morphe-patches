@@ -1,0 +1,98 @@
+name: Isolated emulator diagnostic
+on:
+  push:
+    branches: ['test/patch-health-emulator-diagnostic']
+permissions: {}
+jobs:
+  boot:
+    strategy:
+      fail-fast: false
+      matrix:
+        renderer: [software, swiftshader]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android tools
+        shell: bash
+        run: |
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          cmdline_bin="$sdk_root/cmdline-tools/latest/bin"
+          build_tools="$sdk_root/build-tools/36.0.0"
+          platform_tools="$sdk_root/platform-tools"
+          # Hosted runner SDK tools may exist without being on PATH.
+          if [[ ! -x "$cmdline_bin/sdkmanager" || ! -x "$cmdline_bin/apkanalyzer" ]]; then
+            echo "::error::Android SDK command-line tools are missing at $cmdline_bin"
+            exit 1
+          fi
+          if [[ ! -x "$build_tools/aapt" || ! -x "$build_tools/apksigner" || ! -x "$platform_tools/adb" ]]; then
+            "$cmdline_bin/sdkmanager" --sdk_root="$sdk_root" 'build-tools;36.0.0' 'platform-tools' >/dev/null
+          fi
+          for executable in "$build_tools/aapt" "$build_tools/apksigner" "$platform_tools/adb"; do
+            if [[ ! -x "$executable" ]]; then
+              echo "::error::Required Android tool missing: $executable"
+              exit 1
+            fi
+          done
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk_root" "$sdk_root" >> "$GITHUB_ENV"
+          printf '%s\n' "$cmdline_bin" "$build_tools" "$platform_tools" >> "$GITHUB_PATH"
+      - name: Start disposable offline emulator
+        id: emulator
+        shell: bash
+        env:
+          RENDERER: ${{ matrix.renderer }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/patch-health"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          df -h "$HOME" "$RUNNER_TEMP" "$ANDROID_HOME"
+          "$emulator" -version
+          serial=emulator-5554
+          device_adb() { timeout 10s adb -s "$serial" "$@"; }
+          unavailable() {
+            echo "::warning::Emulator unavailable: $1. Patch application checks still run."
+            if [[ -f "$RUNNER_TEMP/patch-health/emulator.log" ]]; then
+              tail -n 80 "$RUNNER_TEMP/patch-health/emulator.log"
+            fi
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          }
+          if [[ ! -c /dev/kvm ]] || ! sudo chmod a+rw /dev/kvm; then
+            unavailable "KVM access failed"
+          fi
+          if ! sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64' >/dev/null 2>&1; then
+            unavailable "Android emulator or system image installation failed"
+          fi
+          if ! "$emulator" -accel-check >/dev/null 2>&1; then
+            unavailable "Emulator hardware acceleration check failed"
+          fi
+          if ! echo no | avdmanager create avd -n patch-health -k 'system-images;android-35;google_apis;x86_64' >/dev/null 2>&1; then
+            unavailable "AVD creation failed"
+          fi
+          # Use the current software renderer rather than deprecated swiftshader_indirect.
+          "$emulator" -avd patch-health -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim -gpu "$RENDERER" -accel on >"$RUNNER_TEMP/patch-health/emulator.log" 2>&1 &
+          emulator_pid=$!
+          deadline=$((SECONDS + 600))
+          while (( SECONDS < deadline )); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              unavailable "Emulator process exited before boot completed"
+            fi
+            if [[ "$(device_adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] &&
+               device_adb shell pm path android 2>/dev/null | grep -q "^package:"; then
+              if device_adb shell svc wifi disable >/dev/null 2>&1 &&
+                 device_adb shell svc data disable >/dev/null 2>&1; then
+                echo "ANDROID_SERIAL=$serial" >> "$GITHUB_ENV"
+                echo "ready=true" >> "$GITHUB_OUTPUT"
+                echo "Emulator booted; package manager ready and network disabled."
+                exit 0
+              fi
+              unavailable "Could not disable emulator network access"
+            fi
+            sleep 5
+          done
+          unavailable "Timed out waiting for Android boot and package manager readiness"
+      - name: Cleanup emulator
+        if: always()
+        run: timeout 15s adb -s emulator-5554 emu kill || true
