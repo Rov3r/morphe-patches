@@ -4,7 +4,8 @@ This maintenance workflow is separate from required PR CI and releases. It only
 runs on main/dev in Rov3r/morphe-patches, manually or every six hours from
 the default branch. No APK is downloaded in PR CI. It checks the currently
 declared VSCO compatibility versions and the newest numbered VSCO fixture.
-The workflow never edits compatibility declarations, opens PRs or publishes APKs.
+The workflow never edits compatibility declarations or publishes APKs.
+An optional, separately configured repair pipeline can open draft PRs.
 
 ## Maintainer setup
 
@@ -55,6 +56,63 @@ fixture token, raw diagnostics, or issue-writing permission. Its advisory
 output is visible in public workflow logs, so never supply sensitive data.
 Use your API project's budget controls. Issues are emitted independently by
 the deterministic reporter; model output is not published as an issue.
+
+## Optional automated Codex repair proposals
+
+Repairs are disabled by default. The health issue reporter continues working
+without Codex or a publishing credential. To enable draft repair PRs:
+
+1. Configure the branch-restricted `patch-health-diagnosis` environment
+   (main/dev only, no tags) with `OPENAI_API_KEY` as above. Do not set the key
+   at repository level or share the fixture token with this environment.
+   Set an API budget. `PATCH_HEALTH_CODEX` is independently optional; enabling
+   both switches may incur two model calls per failing run.
+2. Create a **separate private GitHub App**, installed only on morphe-patches,
+   with repository Contents read/write and Pull requests read/write (Metadata
+   read is automatic). Do not grant Actions, Workflows, Administration, or
+   other write permissions. Do not reuse the release App or grant any ruleset
+   bypass to the repair App. Leave the general Actions token read-only.
+3. Create the environment `patch-health-repair-publish`, restrict deployment
+   branches to main/dev only (no tags), then set its variable
+   `PATCH_REPAIR_APP_CLIENT_ID` and secret `PATCH_REPAIR_APP_PRIVATE_KEY`.
+   The publisher gets a short-lived installation token. Optional required
+   reviewers on this environment introduce a manual approval for publication.
+4. After reviewing and promoting this workflow to main, set repository Actions
+   variable `PATCH_HEALTH_REPAIR=true`. Delete the variable or set it to
+   `false` to stop new repairs. Run Patch health manually on dev to test the
+   integrated workflow; a successful run deliberately will not create a PR.
+
+The repair pipeline starts only after the deterministic issue-reporting job
+succeeds and a supported version has a repeated patch/install/launch failure.
+It checks that the tested revision is still the exact head of dev. If main
+and dev differ, scheduled main runs keep reporting issues but do not propose
+a repair against untested dev; dispatch Patch health on dev instead.
+
+One proposal is attempted per eligible run; any open repair PR blocks further
+ones. The same version/stage/revision cannot get another PR after closing.
+If there is insufficient public-source evidence, Codex should leave the
+checkout unchanged. A new run may attempt diagnosis again if no PR was
+created (at most one proposal per six-hour scheduled run). A failed
+publisher may leave a uniquely named proposal branch; inspect it manually
+and open a draft PR or delete the orphan only if it is safe to do so.
+
+The source-only Codex job cannot access APKs, fixture credentials or a write
+token. Its only transferred artifact is an untrusted, short-lived diff.
+A clean runner independently limits changes to up to three existing VSCO
+runtime Java files and 100 changed lines, then builds the patch bundle
+with a read-only token. A separate clean publisher revalidates the same
+immutable artifact and uses the dedicated App only to create a new branch
+and draft PR to dev. It never executes candidate code, updates existing
+branches, approves, merges, promotes, or publishes a release.
+
+This initial policy deliberately excludes new files, Kotlin patch-time
+code, fingerprints, compatibility, stubs, resources, dependencies and
+CI changes. The model must not guess host references or claim a fix is
+verified. A build-only draft is **not a runtime-tested repair**. Before
+approving, inspect its diff against AGENTS.md, apply the built patch
+locally to the authorized exact fixture, install/launch and test the
+affected feature and its disabled/default state. Never give a candidate
+branch access to the private fixture or release environments.
 
 ## What results mean
 
