@@ -3,6 +3,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
+import stat
+import xml.etree.ElementTree as ET
 import re
 import subprocess
 import sys
@@ -17,7 +20,7 @@ CLI_REPO = "MorpheApp/morphe-desktop"
 CLI_TAG = "v2.9.0"
 CLI_ASSET = "morphe-desktop-2.9.0-all.jar"
 CLI_COMMIT = "5a8a8488045758381a1278afdb2cdc5e8c1a1eeb"
-FILENAME = re.compile(r"vsco-([0-9]{1,9}(?:\.[0-9]{1,9}){0,3})\.apk")
+FILENAME = re.compile(r"vsco-([0-9]{1,9}(?:\.[0-9]{1,9}){0,3})\.(apk|apks)")
 HEX = re.compile(r"[0-9a-f]{64}")
 ROOT = Path(__file__).resolve().parents[2]
 CONSTANTS = ROOT / "patches/src/main/kotlin/com/rov3r/patches/vsco/Constants.kt"
@@ -70,9 +73,12 @@ def select_assets(assets, supported):
         match = FILENAME.fullmatch(name)
         if match and asset.get("state") == "uploaded":
             version = match[1]
-            if version in matched:
+            previous = matched.get(version)
+            if previous and previous["name"] == name:
                 raise Blocked("Duplicate version in fixture release.")
-            matched[version] = asset
+            # Prefer the untouched archive over a previously uploaded merged APK.
+            if not previous or match[2] == "apks":
+                matched[version] = asset
     if not matched:
         raise Blocked("No numbered VSCO APK fixtures are available.")
     latest = max(matched, key=lambda v: tuple(map(int, v.split("."))))
@@ -133,13 +139,40 @@ def fetch(work):
     selected = select_assets([a for page in assets for a in page], supported)
     records = []
     for version, asset in selected:
-        file = work / f"vsco-{version}.apk"
+        file = work / asset["name"]
         digest = download_asset(REPO, asset, file)
-        records.append({"version": version, "digest": digest, "supported": version in supported})
+        records.append({"version": version, "digest": digest, "supported": version in supported,
+                        "filename": file.name})
     missing = supported - {r["version"] for r in records}
     if missing:
         raise Blocked("A declared supported version has no private fixture.")
     (work / "fixtures.json").write_text(json.dumps(records))
+
+
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+MAX_ARCHIVE_ENTRIES = 512
+MAX_EXPANDED_BYTES = 2 * 1024**3
+
+
+def fixture_path(work, record):
+    match = FILENAME.fullmatch(record["filename"])
+    if not match or match[1] != record["version"]:
+        raise Blocked("Invalid fixture filename.")
+    return work / record["filename"]
+
+
+def verify_signer(path, expected_signer=None, split=False):
+    command = ["apksigner", "verify", "--print-certs"]
+    if split:
+        # Config splits may omit minSdkVersion: verify on the smoke-test API,
+        # rather than incorrectly assuming the split supports Android 1.
+        command += ["--min-sdk-version", "35", "--max-sdk-version", "35"]
+    signing = require(command + [str(path)])
+    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)$",
+                         signing, re.MULTILINE)
+    if (not signers or any(not HEX.fullmatch(s.lower()) for s in signers)
+            or (expected_signer and {s.lower() for s in signers} != {expected_signer})):
+        raise Blocked("APK signer does not match the independently verified certificate.")
 
 
 def apk_identity(path, version, expected_signer=None):
@@ -148,23 +181,110 @@ def apk_identity(path, version, expected_signer=None):
                       badging, re.MULTILINE)
     if not match or match[1] != PACKAGE or match[3] != version:
         raise Blocked("APK package/version does not match the fixture.")
-    if re.search(r"\bsplit='[^']+'", badging.splitlines()[0]):
+    if re.search(r"\bsplit='[^']+'", match.group(0) + badging[match.end():].split("\n")[0]):
         raise Blocked("A split APK requires a complete supported fixture.")
-    signing = require(["apksigner", "verify", "--print-certs", str(path)])
-    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)$",
-                         signing, re.MULTILINE)
-    if not signers or (expected_signer and {s.lower() for s in signers} != {expected_signer}):
-        raise Blocked("APK signer does not match the independently verified certificate.")
+    verify_signer(path, expected_signer)
     return match[2]
 
 
-def launch(apk):
-    """Install and launch on an offline disposable emulator; no logcat leaves runner."""
-    run(["adb", "uninstall", PACKAGE])
-    code, output = run(["adb", "install", str(apk)], 120)
-    if code or "Success" not in output:
-        return "install"
+def split_identity(path, signer):
+    # APK Analyzer reads the manifest of each split, including resource-only
+    # splits which need not have a separate versionName.
+    analyzer = shutil.which("apkanalyzer")
+    if not analyzer:
+        analyzer = str(Path(os.environ.get("ANDROID_HOME", "")) /
+                       "cmdline-tools/latest/bin/apkanalyzer")
+    manifest = require([analyzer, "manifest", "print", str(path)])
     try:
+        root = ET.fromstring(manifest)
+        code = root.get(ANDROID + "versionCode", "")
+        major = root.get(ANDROID + "versionCodeMajor", "0")
+        if not re.fullmatch(r"[0-9]+", code) or not re.fullmatch(r"[0-9]+", major):
+            raise ValueError("Invalid version code")
+        codes = (int(major), int(code))
+    except (ET.ParseError, ValueError):
+        raise Blocked("Could not verify split APK manifest.") from None
+    if root.tag != "manifest" or root.get("package") != PACKAGE:
+        raise Blocked("Unexpected package in split APK set.")
+    name = root.get("split", "")
+    if name and not re.fullmatch(r"[A-Za-z0-9_.]+", name):
+        raise Blocked("Invalid split name.")
+    verify_signer(path, signer, split=True)
+    dependencies = {node.get(ANDROID + "name") for node in root.findall("uses-split")}
+    config_for = root.get("configForSplit") or root.get(ANDROID + "configForSplit")
+    if config_for:
+        dependencies.add(config_for)
+    if None in dependencies:
+        raise Blocked("Invalid split dependency.")
+    return name, codes, root.get(ANDROID + "versionName", ""), dependencies
+
+
+def extract_splits(source, destination, version, signer):
+    """Safely extract only verified APK members; never trust archive paths."""
+    destination.mkdir(mode=0o700)
+    verified = {}
+    try:
+        with zipfile.ZipFile(source) as archive:
+            entries = archive.infolist()
+            if (not entries or len(entries) > MAX_ARCHIVE_ENTRIES or
+                    sum(info.file_size for info in entries) > MAX_EXPANDED_BYTES):
+                raise Blocked("Split archive exceeds safety limits.")
+            names = set()
+            apk_count = 0
+            for info in entries:
+                name = info.filename
+                parts = name.rstrip("/").split("/")
+                mode = stat.S_IFMT(info.external_attr >> 16)
+                if (not name or info.orig_filename != name or "\\" in name or ":" in name or
+                        any(part in ("", ".", "..") for part in parts) or
+                        name.casefold() in names or info.flag_bits & 1 or
+                        mode not in (0, stat.S_IFREG, stat.S_IFDIR)):
+                    raise Blocked("Unsafe or duplicate entry in split archive.")
+                names.add(name.casefold())
+                if mode == stat.S_IFDIR and not info.is_dir():
+                    raise Blocked("Invalid split archive directory entry.")
+                if info.is_dir() or not name.lower().endswith(".apk"):
+                    continue
+                if not name.endswith(".apk") or not 0 < info.file_size <= 1024**3:
+                    raise Blocked("Invalid APK entry in split archive.")
+                # Use generated filenames so even nested names cannot escape.
+                path = destination / f"part-{apk_count}.apk"
+                apk_count += 1
+                with archive.open(info) as stream, path.open("xb") as output:
+                    shutil.copyfileobj(stream, output, length=1024 * 1024)
+                if path.stat().st_size != info.file_size:
+                    raise Blocked("Split member size mismatch.")
+                identity = split_identity(path, signer)
+                split_name = identity[0]
+                if split_name in verified:
+                    raise Blocked("Duplicate base APK or split name.")
+                verified[split_name] = (path, identity)
+        if "" not in verified:
+            raise Blocked("Split archive must contain exactly one base APK.")
+        base, base_id = verified[""]
+        if base_id[2] != version:
+            raise Blocked("Base APK version does not match fixture.")
+        for _, identity in verified.values():
+            _, codes, version_name, dependencies = identity
+            if (codes != base_id[1] or (version_name and version_name != version)
+                    or not dependencies.issubset(verified)):
+                raise Blocked("Split APK version or dependency mismatch.")
+        return [base] + [verified[name][0] for name in sorted(verified) if name]
+    except (OSError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile):
+        raise Blocked("Invalid or unreadable split archive.") from None
+
+
+def launch(apks):
+    """Install and launch an original set or patched APK on the offline emulator."""
+    run(["adb", "uninstall", PACKAGE])
+    if len(apks) == 1:
+        command = ["adb", "install", str(apks[0])]
+    else:
+        command = ["adb", "install-multiple", *map(str, apks)]
+    try:
+        code, output = run(command, 120)
+        if code or "Success" not in output:
+            return "install"
         # Resolve launcher using Android rather than guessing an activity name.
         code, output = run(["adb", "shell", "cmd", "package", "resolve-activity", "--brief",
                             "-a", "android.intent.action.MAIN", "-c",
@@ -185,7 +305,7 @@ def launch(apk):
 
 
 def patch_once(work, record, bundle, index):
-    source = work / f"vsco-{record['version']}.apk"
+    source = fixture_path(work, record)
     output = work / f"patched-{index}.apk"
     output.unlink(missing_ok=True)
     args = ["java", "-jar", str(work / "morphe.jar"), "patch", "-p", str(bundle),
@@ -228,24 +348,32 @@ def check(work):
         result = {"version": version, "supported": record["supported"], "status": "blocked"}
         results.append(result)
         try:
-            source = work / f"vsco-{version}.apk"
+            source = fixture_path(work, record)
             if sha256(source) != record["digest"]:
                 raise Blocked("Fixture changed after download.")
-            apk_identity(source, version, signer)
+            split_archive = source.suffix == ".apks"
+            if split_archive:
+                stock = extract_splits(source, work / f"splits-{version}", version, signer)
+            else:
+                apk_identity(source, version, signer)
+                stock = [source]
+            baseline = launch(stock) if emulator else "unavailable"
             first, output = patch_once(work, record, bundle, 1)
             if first == "patch":
                 second, _ = patch_once(work, record, bundle, 2)
-                result["status"] = "patch-failed" if second == first else "blocked"
+                # An incomplete/device-specific archive can look like a broken
+                # fingerprint. Require stock execution before attributing a
+                # split-archive patch failure to the patch.
+                if second == first and (not split_archive or baseline == "pass"):
+                    result["status"] = "patch-failed"
             elif first == "pass":
                 result["status"] = "patch-only"
-                if emulator:
-                    baseline = launch(source)
-                    if baseline == "pass":
-                        first_launch = launch(output)
-                        if first_launch == "pass":
-                            result["status"] = "smoke-passed"
-                        elif launch(output) == first_launch and launch(source) == "pass":
-                            result["status"] = first_launch + "-failed"
+                if baseline == "pass":
+                    first_launch = launch([output])
+                    if first_launch == "pass":
+                        result["status"] = "smoke-passed"
+                    elif launch([output]) == first_launch and launch(stock) == "pass":
+                        result["status"] = first_launch + "-failed"
         except (Blocked, OSError):
             pass
         print(f"VSCO {version}: {result['status']}")

@@ -8,11 +8,17 @@ The workflow never edits compatibility declarations, opens PRs or publishes APKs
 
 ## Maintainer setup
 
-1. Keep the authorized unmodified APK in the private
+1. Keep the authorized unmodified APK or complete original split APK archive in the private
    `Rov3r/apk-test-fixtures` repository, published release tag `vsco`.
-   Attach uniquely named `vsco-508.apk`, `vsco-509.apk`, etc. Use the APK's actual
-   version name; do not overwrite old assets. This first implementation expects
-   standalone APKs, not XAPK/APKM or incomplete split packages.
+   Attach uniquely named `vsco-508.apks`, `vsco-509.apks`, etc., or genuine
+   standalone `.apk` files. Use the base APK's actual version name; do not
+   overwrite old assets. If both formats exist for a version, the original
+   `.apks` archive takes precedence, without falling back to a merged APK.
+   The archive must contain one base APK and all splits needed for the target
+   device; multi-variant archives with duplicate base/split names, XAPK/APKM,
+   and already merged/re-signed APKs are not accepted. Morphe Desktop receives
+   the original archive only after every split is verified. The offline stock
+   baseline uses `adb install-multiple` for split sets.
 2. In morphe-patches Settings → Environments, create `patch-health` and restrict
    deployment branches to **main and dev only** (no tags). Move the existing
    `APK_FIXTURES_TOKEN` into this environment; delete any repository-level copy.
@@ -22,6 +28,9 @@ The workflow never edits compatibility declarations, opens PRs or publishes APKs
    SHA-256 independently established from an authorized stock VSCO installation.
    On a trusted workstation, use Android SDK `apksigner verify --print-certs
    /path/to/trusted-stock.apk`; copy the certificate SHA-256, not the APK hash.
+   For split fixtures, use the original base APK extracted from a known genuine
+   Google Play installation (not an AntiSplit M output). Each split's signing
+   certificate is checked on the emulator's Android API 35.
    Do not infer trust from the uploaded file alone. For a legitimate signing
    key rotation, review the new certificate and update the pin explicitly.
 4. Set environment variable `MORPHE_CLI_SHA256` to the independently reviewed
@@ -55,6 +64,8 @@ the deterministic reporter; model output is not published as an issue.
 - `patch-only`: patch applied; runtime was not verified (e.g. unsupported
   architecture, missing splits, offline host behavior or unavailable emulator).
 - `patch-failed`: the CLI reported an explicit named patch failure twice.
+  For split archives, also requires a successful stock baseline to avoid
+  misclassifying incomplete/device-specific splits as a broken patch.
 - `install-failed` / `launch-failed`: stock launch succeeded before and after
   two repeated patched failures on the same emulator.
 - `blocked`: prerequisites missing, integrity check failed, or failure could
@@ -83,5 +94,5 @@ arbitrary asset filenames.
 python3 -m unittest discover -s .github/patch-health -p 'test_*.py'
 ```
 
-The helpers are standard-library Python 3.11+. End-to-end patch/runtime checks
+The helpers are standard-library Python 3.11+. Archive verification also uses the Android SDK's APK Analyzer and apksigner. End-to-end patch/runtime checks
 require the configured private fixture and Android tools.

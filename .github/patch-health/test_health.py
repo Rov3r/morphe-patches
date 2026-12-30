@@ -1,4 +1,8 @@
 import json
+from pathlib import Path
+import stat
+import tempfile
+import zipfile
 import unittest
 from unittest.mock import patch
 import health
@@ -29,6 +33,116 @@ class HealthTests(unittest.TestCase):
         with self.assertRaises(health.Blocked):
             health.select_assets([{"name": "vsco-508.apk", "state": "new"},
                                   {"name": "vsco-abc.apk", "state": "uploaded"}], {"508"})
+
+    def test_split_preferred_over_merged_apk(self):
+        original = {"name": "vsco-508.apks", "state": "uploaded"}
+        for assets in ([asset("508"), original], [original, asset("508")]):
+            self.assertEqual(health.select_assets(assets, {"508"}), [("508", original)])
+
+    def test_split_archive_new_candidate(self):
+        original = {"name": "vsco-509.apks", "state": "uploaded"}
+        self.assertEqual([v for v, _ in health.select_assets([asset("508"), original], {"508"})],
+                         ["508", "509"])
+
+    def test_fixture_path_validation(self):
+        self.assertEqual(health.fixture_path(Path("/tmp"), {"filename": "vsco-508.apks", "version": "508"}),
+                         Path("/tmp/vsco-508.apks"))
+        with self.assertRaises(health.Blocked):
+            health.fixture_path(Path("/tmp"), {"filename": "../vsco-508.apks", "version": "508"})
+
+    def make_archive(self, directory, names):
+        path = Path(directory) / "vsco-508.apks"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name in names:
+                archive.writestr(name, b"synthetic test")
+        return path
+
+    def test_valid_splits_base_first(self):
+        with tempfile.TemporaryDirectory(dir=".") as directory:
+            source = self.make_archive(directory, ["split_config.en.apk", "base.apk", "meta.json"])
+            output = Path(directory) / "splits"
+            with patch.object(health, "split_identity",
+                              side_effect=[("config.en", (0, 508), "", set()),
+                                           ("", (0, 508), "508", set())]) as identity:
+                paths = health.extract_splits(source, output, "508", "a" * 64)
+            self.assertEqual([p.name for p in paths], ["part-1.apk", "part-0.apk"])
+            self.assertEqual(identity.call_count, 2)
+            self.assertTrue(all(p.read_bytes() == b"synthetic test" for p in paths))
+
+    def test_bad_split_version_or_duplicate_or_missing_dependency(self):
+        for invalid in (("config.en", (0, 509), "", set()),
+                        ("", (0, 508), "508", set()),
+                        ("config.en", (0, 508), "", {"required_feature"}),
+                        ("config.en", (0, 508), "509", set())):
+            with self.subTest(invalid=invalid), tempfile.TemporaryDirectory(dir=".") as directory:
+                source = self.make_archive(directory, ["base.apk", "config.apk"])
+                with patch.object(health, "split_identity",
+                                  side_effect=[("", (0, 508), "508", set()), invalid]):
+                    with self.assertRaises(health.Blocked):
+                        health.extract_splits(source, Path(directory) / "splits", "508", "a" * 64)
+
+    def test_no_base(self):
+        with tempfile.TemporaryDirectory(dir=".") as directory:
+            source = self.make_archive(directory, ["config.apk"])
+            with patch.object(health, "split_identity", return_value=("config", (0, 508), "", set())):
+                with self.assertRaises(health.Blocked):
+                    health.extract_splits(source, Path(directory) / "splits", "508", "a" * 64)
+
+    def test_reject_unsafe_archive_entries(self):
+        for unsafe in ("../base.apk", "/base.apk", "dir/../base.apk", "dir\\base.apk",
+                       "C:/base.apk", "dir//base.apk"):
+            with self.subTest(name=unsafe), tempfile.TemporaryDirectory(dir=".") as directory:
+                source = self.make_archive(directory, [unsafe])
+                with patch.object(health, "split_identity") as identity:
+                    with self.assertRaises(health.Blocked):
+                        health.extract_splits(source, Path(directory) / "splits", "508", "a" * 64)
+                    identity.assert_not_called()
+
+    def test_reject_link_entry(self):
+        with tempfile.TemporaryDirectory(dir=".") as directory:
+            source = Path(directory) / "vsco-508.apks"
+            with zipfile.ZipFile(source, "w") as archive:
+                info = zipfile.ZipInfo("base.apk")
+                info.create_system = 3
+                info.external_attr = (stat.S_IFLNK | 0o777) << 16
+                archive.writestr(info, "../secret")
+            with patch.object(health, "split_identity") as identity:
+                with self.assertRaises(health.Blocked):
+                    health.extract_splits(source, Path(directory) / "splits", "508", "a" * 64)
+                identity.assert_not_called()
+
+    def test_split_identity_enforces_package_and_signer(self):
+        manifest = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+                    'package="com.vsco.cam" split="config.en" android:versionCode="508"/>')
+        with patch.object(health, "require", return_value=manifest), patch.object(health, "verify_signer") as verify:
+            self.assertEqual(health.split_identity(Path("config.apk"), "a" * 64),
+                             ("config.en", (0, 508), "", set()))
+            verify.assert_called_once_with(Path("config.apk"), "a" * 64, split=True)
+        with patch.object(health, "require", return_value=manifest.replace("com.vsco.cam", "com.other.app")), patch.object(health, "verify_signer") as verify:
+            with self.assertRaises(health.Blocked):
+                health.split_identity(Path("config.apk"), "a" * 64)
+            verify.assert_not_called()
+
+    def test_split_signer_mismatch_blocked(self):
+        with patch.object(health, "require", return_value="Signer #1 certificate SHA-256 digest: " + "b" * 64):
+            with self.assertRaises(health.Blocked):
+                health.verify_signer(Path("config.apk"), "a" * 64, split=True)
+
+    def test_install_multiple_and_cleanup_on_failure(self):
+        with patch.object(health, "run", side_effect=[(0, ""), (1, "failed"), (0, "")]) as run:
+            self.assertEqual(health.launch([Path("base.apk"), Path("config.apk")]), "install")
+            self.assertEqual(run.call_args_list[1].args[0],
+                             ["adb", "install-multiple", "base.apk", "config.apk"])
+            self.assertEqual(run.call_args_list[-1].args[0], ["adb", "uninstall", health.PACKAGE])
+
+    def test_morphe_receives_archive_not_extracted_apk(self):
+        with tempfile.TemporaryDirectory(dir=".") as directory:
+            work = Path(directory)
+            record = {"filename": "vsco-508.apks", "version": "508", "supported": True}
+            with patch.object(health, "run", return_value=(1, "CLI setup failed")) as run:
+                self.assertEqual(health.patch_once(work, record, Path("bundle.mpp"), 1),
+                                 ("blocked", None))
+                self.assertEqual(run.call_args.args[0][-1], str(work / "vsco-508.apks"))
 
     def test_pin_validation(self):
         self.assertEqual(health.pin("AA:" * 31 + "AA", "test"), "aa" * 32)
