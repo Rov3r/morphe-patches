@@ -1,6 +1,7 @@
 package com.rov3r.extension.vsco;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -20,10 +21,12 @@ import java.util.List;
 public final class FeatureProbe extends Instrumentation {
     private Context context;
     private SharedPreferences prefs;
+    private boolean selectionOnly;
 
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        selectionOnly = arguments != null && "true".equals(arguments.getString("selectionOnly"));
         start();
     }
 
@@ -34,6 +37,10 @@ public final class FeatureProbe extends Instrumentation {
             context = new ContextThemeWrapper(getTargetContext(),
                 android.R.style.Theme_Material_Light_NoActionBar);
             prefs = PatchSettings.preferences(context);
+            if (selectionOnly) {
+                probe(results, "selection-isolation", this::selectionIsolation);
+                return;
+            }
             probe(results, "filename-template", this::filenames);
             probe(results, "detail-actions", this::detailActions);
             probe(results, "feed-actions", this::feedActions);
@@ -100,6 +107,7 @@ public final class FeatureProbe extends Instrumentation {
     }
 
     private void detailActions() {
+        showNativeActions();
         LinearLayout row = new LinearLayout(context);
         ImageButton favorite = button("detail_view_favorite_button");
         row.addView(favorite, new LinearLayout.LayoutParams(48, 48));
@@ -128,12 +136,19 @@ public final class FeatureProbe extends Instrumentation {
         expect(share.getVisibility() == View.VISIBLE);
         prefs.edit().putBoolean(PatchSettings.DOWNLOAD_TOOLS, false).commit();
         DownloadPostsPatch.applyButtonPreferences(row);
-        expect(download.getVisibility() == View.GONE && copy.getVisibility() == View.GONE
-            && share.getVisibility() == View.GONE);
+        expect(download.getVisibility() == View.GONE && copy.getVisibility() == View.VISIBLE
+            && share.getVisibility() == View.VISIBLE);
         prefs.edit().clear().commit();
+        showNativeActions();
         PatchSettings.applyBeforeDraw(context, row);
         expect(favorite.getVisibility() == View.VISIBLE && download.getVisibility() == View.VISIBLE
             && copy.getVisibility() == View.GONE && share.getVisibility() == View.GONE);
+    }
+
+    private void showNativeActions() {
+        prefs.edit().putBoolean(PatchSettings.HIDE_ACTION_FAVORITE, false)
+            .putBoolean(PatchSettings.HIDE_ACTION_REPOST, false)
+            .putBoolean(PatchSettings.HIDE_ACTION_MESSAGE, false).commit();
     }
 
     private void feedActions() {
@@ -175,6 +190,9 @@ public final class FeatureProbe extends Instrumentation {
         };
         LinearLayout root = new LinearLayout(context);
         for (String[] check : checks) {
+            prefs.edit().putBoolean(check[1], false).commit();
+        }
+        for (String[] check : checks) {
             View view = new View(context);
             view.setId(id(check[0]));
             view.setVisibility(View.INVISIBLE);
@@ -189,6 +207,57 @@ public final class FeatureProbe extends Instrumentation {
             PatchSettings.applyBeforeDraw(context, root);
             expect(view.getVisibility() == View.INVISIBLE);
         }
+    }
+
+    private void selectionIsolation() throws Exception {
+        // Simulate a user who previously had all features, then repatched with
+        // only Copy media link and Hide Favorite action.
+        expect(PatchSettings.available(context, PatchSettings.COPY_LINK_BUTTON));
+        expect(PatchSettings.enabled(context, PatchSettings.HIDE_ACTION_FAVORITE, false));
+        for (String key : new String[] {
+            PatchSettings.DOWNLOAD_TOOLS, PatchSettings.SHARE_LINK_BUTTON,
+            PatchSettings.HIDE_ACTION_MESSAGE, PatchSettings.HIDE_PROFILE_FOLLOW,
+            PatchSettings.PROFILE_PHOTO_VIEWER, PatchSettings.DISABLE_VIDEO_AUTOPLAY,
+            PatchSettings.ALWAYS_UNMUTE_VIDEO, PatchSettings.BLOCK_USAGE_ANALYTICS,
+            PatchSettings.BLOCK_MARKETING_ATTRIBUTION
+        }) {
+            prefs.edit().putBoolean(key, true).commit();
+            expect(!PatchSettings.available(context, key));
+            expect(!PatchSettings.enabled(context, key, true));
+        }
+
+        LinearLayout row = new LinearLayout(context);
+        ImageButton favorite = button("detail_view_favorite_button");
+        ImageButton forward = button("detail_view_forward_button");
+        row.addView(favorite, new LinearLayout.LayoutParams(48, 48));
+        row.addView(forward, new LinearLayout.LayoutParams(48, 48));
+        DownloadPostsPatch.attachDownloadButton(row);
+        DownloadPostsPatch.attachDownloadButton(row);
+        expect(row.getChildCount() == 3);
+        expect(row.findViewWithTag("rov3r_morphe_vsco_download_button") == null);
+        expect(row.findViewWithTag("rov3r_morphe_vsco_share_button") == null);
+        View copy = row.findViewWithTag("rov3r_morphe_vsco_copy_button");
+        expect(copy != null && copy.hasOnClickListeners() && copy.getVisibility() == View.GONE);
+        prefs.edit().putBoolean(PatchSettings.COPY_LINK_BUTTON, true).commit();
+        PatchSettings.applyBeforeDraw(context, row);
+        expect(favorite.getVisibility() == View.GONE && forward.getVisibility() == View.VISIBLE);
+        expect(copy.getVisibility() == View.VISIBLE);
+        prefs.edit().putBoolean(PatchSettings.HIDE_ACTION_FAVORITE, false).commit();
+        PatchSettings.applyBeforeDraw(context, row);
+        expect(favorite.getVisibility() == View.VISIBLE && copy.getVisibility() == View.GONE);
+
+        RelativeLayout feed = new RelativeLayout(context);
+        feed.addView(button("image_item_favorite_button"), new RelativeLayout.LayoutParams(48, 48));
+        DownloadPostsPatch.attachFeedButtons(feed);
+        expect(feed.getChildCount() == 1);
+
+        LinearLayout menu = new LinearLayout(context);
+        Class<?>[] signature = {LinearLayout.class, Dialog.class, String.class, String.class, boolean.class};
+        invoke(DownloadPostsPatch.class, "addOverflowAction", signature, menu,
+            null, "copy", "Copy", true);
+        invoke(DownloadPostsPatch.class, "addOverflowAction", signature, menu,
+            null, "share", "Share", false);
+        expect(menu.getChildCount() == 1 && menu.findViewWithTag("copy") != null);
     }
 
     private static Object invoke(Class<?> type, String name, Class<?>[] parameterTypes,

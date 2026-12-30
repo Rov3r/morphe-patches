@@ -30,18 +30,46 @@ bundle.
 
 ## VSCO feature controls
 
-The patch adds a **Patch Settings** entry above VSCO's Settings menu with:
+Select the VSCO features independently in Morphe when applying the bundle:
 
-- Original-quality image and DSCO downloads to a remembered folder.
-- Optional username subfolders, filename templates, and timestamp control.
-- Tracking-clean copy-link and share-original actions.
-- A long-press, full-quality profile-photo viewer with a save action.
-- Toggles for profile buttons/badges, suggested users, membership prompts, and promotional cards.
-- Video autoplay and unmute controls.
-- Selective usage-analytics and marketing-attribution blocking.
+| Patch | Default selection |
+| --- | --- |
+| Download posts | On |
+| Copy media link | On |
+| Share media link | On |
+| Profile photo viewer (with save action) | On |
+| Hide Favorite action | Off |
+| Hide Repost action | Off |
+| Hide Message action | Off |
+| Hide profile Follow button | Off |
+| Hide profile Message button | Off |
+| Hide membership badge | Off |
+| Hide suggested users | Off |
+| Hide membership promotions | Off |
+| Hide promotional cards | Off |
+| Disable video autoplay | Off |
+| Always unmute videos | Off |
+| Block usage analytics | Off |
+| Block marketing attribution | Off |
 
-Filename templates support `{id}`, `{username}`, `{type}`, and `{timestamp}`.
-Location is never used in filenames or folder organization.
+Selecting any feature adds a shared **Patch Settings** entry above VSCO's Settings
+menu. Only installed features appear there. Selected optional UI, media and
+privacy features start enabled unless an existing saved preference disables them.
+Deselecting a feature at patch time prevents it from taking effect, even if its
+old preference is still saved. Select it again to reuse that preference.
+
+Copy and Share are available independently of post downloads in the image post's
+three-dot menu; their optional row shortcuts use slots freed by hidden native
+actions. Download organization (remembered folder, optional username subfolders,
+filename template and timestamp) is shared by post downloads and profile photo
+saving, rather than listed as standalone patches. Filename templates support
+`{id}`, `{username}`, `{type}`, and `{timestamp}`. Location is never used in
+filenames or folder organization.
+
+When upgrading from the old combined patch, explicitly select any previously
+used optional UI, media or privacy feature to retain it. If removing all patches,
+turn off "Disable video autoplay" first if previously enabled, so that its saved
+native autoplay setting can be restored before the extension is removed.
 
 ## Build
 

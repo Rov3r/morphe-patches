@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import zipfile
 
@@ -12,10 +13,12 @@ PROBE = Path(__file__).resolve().parent / "probe"
 SOURCE = ROOT / "extensions/vsco/src/main/java/com/rov3r/extension/vsco"
 PACKAGE = "com.rov3r.patchhealth"
 COMPONENT = PACKAGE + "/com.rov3r.extension.vsco.FeatureProbe"
-FEATURES = (
+FULL_FEATURES = (
     "filename-template", "detail-actions", "feed-actions",
     "visibility-toggles", "link-privacy", "hls-playlist",
 )
+SELECTION_FEATURES = ("selection-isolation",)
+FEATURES = FULL_FEATURES + SELECTION_FEATURES
 STATUSES = {"passed", "failed", "blocked"}
 
 
@@ -26,7 +29,8 @@ def command(label, args, timeout=120):
     return output
 
 
-def build(work):
+def build(work, selection_only=False):
+    work.mkdir(parents=True, exist_ok=False)
     sdk = Path(os.environ["ANDROID_HOME"])
     tools = sdk / "build-tools/36.0.0"
     android = sdk / "platforms/android-36/android.jar"
@@ -51,8 +55,16 @@ def build(work):
     unsigned = work / "unsigned.apk"
     aligned = work / "aligned.apk"
     signed = work / "probe.apk"
+    resources = work / "res"
+    shutil.copytree(PROBE / "res", resources)
+    if selection_only:
+        (resources / "values/features.xml").write_text(
+            '<resources><bool name="rov3r_vsco_feature_copy_link_button">true</bool>'
+            '<bool name="rov3r_vsco_feature_hide_action_favorite">true</bool></resources>',
+            encoding="utf-8"
+        )
     command("compile synthetic resources", [tools / "aapt2", "compile", "--dir",
-                                            PROBE / "res", "-o", compiled])
+                                            resources, "-o", compiled])
     command("link test APK", [tools / "aapt2", "link", "-I", android, "--manifest",
                               PROBE / "AndroidManifest.xml", "-o", unsigned, compiled])
     with zipfile.ZipFile(unsigned, "a") as archive:
@@ -72,46 +84,63 @@ def build(work):
     return signed
 
 
-def parse(output):
+def parse(output, expected=FEATURES):
     """Accept one complete instrumentation result, not crash or partial output."""
     if re.findall(r"^INSTRUMENTATION_CODE: (-?\d+)\s*$", output, re.M) != ["-1"]:
         raise Blocked("Probe did not finish.")
     results = {}
     for name, status in re.findall(r"^INSTRUMENTATION_RESULT: ([a-z-]+)=([a-z]+)\s*$", output, re.M):
-        if name not in FEATURES or status not in STATUSES or name in results:
+        if name not in expected or status not in STATUSES or name in results:
             raise Blocked("Invalid feature probe output.")
         results[name] = status
-    if set(results) != set(FEATURES):
+    if set(results) != set(expected):
         raise Blocked("Incomplete feature probe output.")
     return results
 
 
-def attempt():
+def attempt(selection_only):
     code, output = run(["adb", "shell", "pm", "clear", PACKAGE], 30)
     if code or output.strip() != "Success":
         raise Blocked("Could not reset synthetic test data.")
-    code, output = run(["adb", "shell", "am", "instrument", "-w", "-r", COMPONENT], 90)
+    args = ["adb", "shell", "am", "instrument", "-w", "-r"]
+    if selection_only:
+        args.extend(["-e", "selectionOnly", "true"])
+    code, output = run([*args, COMPONENT], 90)
     if code:
         raise Blocked("Feature instrumentation unavailable.")
-    return parse(output)
+    return parse(output, SELECTION_FEATURES if selection_only else FULL_FEATURES)
 
 
-def combine(first, second):
+def combine(first, second, expected=FEATURES):
     # A failed assertion must reproduce in independent clean-data runs.
     return [{"feature": name, "status": first[name] if first[name] == second[name]
-             else "blocked"} for name in FEATURES]
+             else "blocked"} for name in expected]
 
 
-def check(work):
-    signed = build(work)
+def check_variant(work, selection_only):
+    signed = build(work, selection_only)
     try:
         run(["adb", "uninstall", PACKAGE], 30)
         code, output = run(["adb", "install", str(signed)], 120)
         if code or "Success" not in output:
             raise Blocked("Could not install synthetic probe.")
-        return combine(attempt(), attempt())
+        expected = SELECTION_FEATURES if selection_only else FULL_FEATURES
+        return combine(attempt(selection_only), attempt(selection_only), expected)
     finally:
         run(["adb", "uninstall", PACKAGE], 30)
+
+
+def check(work):
+    results = []
+    for selection_only, name, expected in (
+        (False, "full", FULL_FEATURES), (True, "selection", SELECTION_FEATURES)
+    ):
+        try:
+            results.extend(check_variant(work / name, selection_only))
+        except (Blocked, OSError, ValueError, KeyError) as error:
+            print(str(error) if isinstance(error, Blocked) else "Feature probe setup blocked.")
+            results.extend({"feature": feature, "status": "blocked"} for feature in expected)
+    return results
 
 
 def main():
