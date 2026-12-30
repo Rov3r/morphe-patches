@@ -1,3 +1,9 @@
+## [0.0.12-dev.2](https://github.com/Rov3r/morphe-patches/compare/v0.0.12-dev.1...v0.0.12-dev.2) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **ci:** resolve patch-health Android SDK tools explicitly ([e9cce02](https://github.com/Rov3r/morphe-patches/commit/e9cce02cc28a7d712fcd84472cfe0fce3ce8dda2))
+
 ## [0.0.12-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.0.11...v0.0.12-dev.1) (2026-12-30)
 
 ### 🐛 Bug Fixes
