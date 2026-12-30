@@ -1,0 +1,140 @@
+name: Patch health
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+
+permissions: {}
+
+concurrency:
+  group: patch-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    if: github.repository == 'Rov3r/morphe-patches' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: patch-health
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      results: ${{ steps.check.outputs.results }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test automation helpers
+        run: python3 -m unittest discover -s .github/patch-health -p 'test_*.py'
+      - name: Build current patch bundle
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./gradlew :patches:buildAndroid --no-daemon
+      - name: Install Android tools
+        shell: bash
+        run: |
+          sdkmanager 'build-tools;36.0.0' 'platform-tools' >/dev/null
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Obtain pinned Morphe CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MORPHE_CLI_SHA256: ${{ vars.MORPHE_CLI_SHA256 }}
+        run: python3 .github/patch-health/health.py cli
+      - name: Retrieve authorized fixtures
+        env:
+          GH_TOKEN: ${{ secrets.APK_FIXTURES_TOKEN }}
+        run: python3 .github/patch-health/health.py fetch
+      - name: Start disposable offline emulator
+        id: emulator
+        shell: bash
+        run: |
+          wait_for_boot() {
+            for attempt in {1..90}; do
+              if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+                adb shell svc wifi disable >/dev/null 2>&1 &&
+                adb shell svc data disable >/dev/null 2>&1 && return 0
+                return 1
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          if [[ -c /dev/kvm ]] &&
+             sudo chmod a+rw /dev/kvm &&
+             sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64' >/dev/null 2>&1 &&
+             echo no | avdmanager create avd -n patch-health -k 'system-images;android-35;google_apis;x86_64' >/dev/null 2>&1; then
+            "$ANDROID_HOME/emulator/emulator" -avd patch-health -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect >"$RUNNER_TEMP/patch-health/emulator.log" 2>&1 &
+            if wait_for_boot; then
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          echo "Emulator unavailable; patch application checks still run."
+      - name: Verify patch application and launch
+        id: check
+        env:
+          VSCO_SIGNER_SHA256: ${{ vars.VSCO_SIGNER_SHA256 }}
+          EMULATOR_READY: ${{ steps.emulator.outputs.ready }}
+        run: python3 .github/patch-health/health.py check
+      - name: Clean up private test data
+        if: always()
+        shell: bash
+        run: |
+          adb emu kill >/dev/null 2>&1 || true
+          rm -rf -- "$RUNNER_TEMP/patch-health"
+          rm -rf -- "$HOME/.android/avd/patch-health.avd" "$HOME/.android/avd/patch-health.ini"
+
+  report:
+    needs: health
+    if: always() && needs.health.outputs.results != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Report repeated failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEALTH_RESULTS: ${{ needs.health.outputs.results }}
+        run: python3 .github/patch-health/report.py
+
+  diagnose:
+    needs: health
+    if: always() && vars.PATCH_HEALTH_CODEX == 'true' && (contains(needs.health.outputs.results, 'patch-failed') || contains(needs.health.outputs.results, 'install-failed') || contains(needs.health.outputs.results, 'launch-failed'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: patch-health-diagnosis
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Optional public source-only diagnosis
+        uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          permission-profile: ':read-only'
+          allow-bots: 'true'
+          prompt: |
+            Follow AGENTS.md. Inspect only this public patch source at this revision.
+            Tests produced the following bounded status records:
+            ${{ needs.health.outputs.results }}
+            Provide brief advisory next steps from public source evidence only.
+            No APK, host bytecode, raw logs, device or credential is available.
+            Do not claim a root cause or runtime success without evidence.
+            Do not disclose suspected security vulnerabilities, personal data or secrets.
+            Do not change files, create issues, approve or merge.
+            Your output may be public; refer sensitive findings to the maintainer privately.
