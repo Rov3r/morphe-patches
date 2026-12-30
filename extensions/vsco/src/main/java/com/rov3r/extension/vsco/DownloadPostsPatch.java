@@ -136,58 +136,62 @@ public final class DownloadPostsPatch {
         }
 
         ViewGroup actionRow = (ViewGroup) favoriteButton.getParent();
-        int iconId = resourceId(context, "drawable", "morphe_vsco_download");
-        if (iconId == 0) {
-            return;
-        }
+        int forwardId = resourceId(context, "id", "detail_view_forward_button");
+        View forwardButton = detailView.findViewById(forwardId);
+        int insertAt = forwardButton == null
+            ? actionRow.indexOfChild(favoriteButton) + 1
+            : actionRow.indexOfChild(forwardButton) + 1;
 
-        View existingDownload = actionRow.findViewWithTag(DOWNLOAD_BUTTON_TAG);
-        if (existingDownload == null) {
-            int inflatedId = resourceId(context, "id", "morphe_vsco_detail_download_button");
-            if (inflatedId != 0) {
-                existingDownload = detailView.findViewById(inflatedId);
+        if (PatchSettings.available(context, PatchSettings.DOWNLOAD_TOOLS)) {
+            int iconId = resourceId(context, "drawable", "morphe_vsco_download");
+            if (iconId != 0) {
+                View existingDownload = actionRow.findViewWithTag(DOWNLOAD_BUTTON_TAG);
+                if (existingDownload == null) {
+                    int inflatedId = resourceId(context, "id", "morphe_vsco_detail_download_button");
+                    if (inflatedId != 0) {
+                        existingDownload = detailView.findViewById(inflatedId);
+                    }
+                }
+                ImageButton button;
+                if (existingDownload instanceof ImageButton) {
+                    button = (ImageButton) existingDownload;
+                    bindInflatedDownloadButton(button);
+                } else {
+                    button = createActionButton(context, favoriteButton, iconId);
+                    button.setTag(DOWNLOAD_BUTTON_TAG);
+                    button.setContentDescription("Download post. Long press to change save folder.");
+                    configureDownloadButton(button, null);
+                    actionRow.addView(button, insertAt);
+                }
+                insertAt = actionRow.indexOfChild(button) + 1;
             }
         }
 
-        ImageButton button;
-        if (existingDownload instanceof ImageButton) {
-            button = (ImageButton) existingDownload;
-            bindInflatedDownloadButton(button);
-        } else {
-            button = createActionButton(context, favoriteButton, iconId);
-            button.setTag(DOWNLOAD_BUTTON_TAG);
-            button.setContentDescription("Download post. Long press to change save folder.");
-            configureDownloadButton(button, null);
-            int forwardId = resourceId(context, "id", "detail_view_forward_button");
-            View forwardButton = detailView.findViewById(forwardId);
-            int insertAt = forwardButton == null
-                ? actionRow.indexOfChild(favoriteButton) + 1
-                : actionRow.indexOfChild(forwardButton) + 1;
-            actionRow.addView(button, insertAt);
+        if (PatchSettings.available(context, PatchSettings.COPY_LINK_BUTTON)) {
+            View existingCopy = actionRow.findViewWithTag(COPY_BUTTON_TAG);
+            int iconId = resourceId(context, "drawable", "morphe_vsco_copy");
+            if (existingCopy == null && iconId != 0) {
+                ImageButton copyButton = createActionButton(context, favoriteButton, iconId);
+                copyButton.setTag(COPY_BUTTON_TAG);
+                copyButton.setContentDescription("Copy original media link");
+                copyButton.setOnClickListener(view -> copyOriginalLink(view.getContext()));
+                actionRow.addView(copyButton, insertAt);
+                existingCopy = copyButton;
+            }
+            if (existingCopy != null) {
+                insertAt = actionRow.indexOfChild(existingCopy) + 1;
+            }
         }
-
-        int insertAt = actionRow.indexOfChild(button) + 1;
-        if (actionRow.findViewWithTag(COPY_BUTTON_TAG) == null) {
-            ImageButton copyButton = createActionButton(
-                context,
-                favoriteButton,
-                resourceId(context, "drawable", "morphe_vsco_copy")
-            );
-            copyButton.setTag(COPY_BUTTON_TAG);
-            copyButton.setContentDescription("Copy original media link");
-            copyButton.setOnClickListener(view -> copyOriginalLink(view.getContext()));
-            actionRow.addView(copyButton, insertAt++);
-        }
-        if (actionRow.findViewWithTag(SHARE_BUTTON_TAG) == null) {
-            ImageButton shareButton = createActionButton(
-                context,
-                favoriteButton,
-                resourceId(context, "drawable", "morphe_vsco_share")
-            );
-            shareButton.setTag(SHARE_BUTTON_TAG);
-            shareButton.setContentDescription("Share original media");
-            shareButton.setOnClickListener(view -> shareOriginal(view.getContext()));
-            actionRow.addView(shareButton, insertAt);
+        if (PatchSettings.available(context, PatchSettings.SHARE_LINK_BUTTON)
+            && actionRow.findViewWithTag(SHARE_BUTTON_TAG) == null) {
+            int iconId = resourceId(context, "drawable", "morphe_vsco_share");
+            if (iconId != 0) {
+                ImageButton shareButton = createActionButton(context, favoriteButton, iconId);
+                shareButton.setTag(SHARE_BUTTON_TAG);
+                shareButton.setContentDescription("Share original media");
+                shareButton.setOnClickListener(view -> shareOriginal(view.getContext()));
+                actionRow.addView(shareButton, insertAt);
+            }
         }
         applyButtonPreferences(actionRow);
     }
@@ -271,17 +275,12 @@ public final class DownloadPostsPatch {
     public static void applyButtonPreferences(View root) {
         Object tag = root.getTag();
         Context context = root.getContext();
-        boolean toolsEnabled = PatchSettings.enabled(
-            context,
-            PatchSettings.DOWNLOAD_TOOLS,
-            true
-        );
-        if (DOWNLOAD_BUTTON_TAG.equals(tag)) {
-            root.setVisibility(toolsEnabled ? View.VISIBLE : View.GONE);
+        if (DOWNLOAD_BUTTON_TAG.equals(tag) || FEED_DOWNLOAD_BUTTON_TAG.equals(tag)) {
+            root.setVisibility(PatchSettings.enabled(context, PatchSettings.DOWNLOAD_TOOLS, true)
+                ? View.VISIBLE : View.GONE);
         } else if (COPY_BUTTON_TAG.equals(tag)) {
             int slots = hiddenNativeActionSlots(context);
-            root.setVisibility(toolsEnabled
-                && slots > 0
+            root.setVisibility(slots > 0
                 && PatchSettings.enabled(context, PatchSettings.COPY_LINK_BUTTON, false)
                 ? View.VISIBLE : View.GONE);
         } else if (SHARE_BUTTON_TAG.equals(tag)) {
@@ -289,12 +288,9 @@ public final class DownloadPostsPatch {
             if (PatchSettings.enabled(context, PatchSettings.COPY_LINK_BUTTON, false)) {
                 slots--;
             }
-            root.setVisibility(toolsEnabled
-                && slots > 0
+            root.setVisibility(slots > 0
                 && PatchSettings.enabled(context, PatchSettings.SHARE_LINK_BUTTON, false)
                 ? View.VISIBLE : View.GONE);
-        } else if (FEED_DOWNLOAD_BUTTON_TAG.equals(tag)) {
-            root.setVisibility(toolsEnabled ? View.VISIBLE : View.GONE);
         }
         if (root instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) root;
@@ -315,6 +311,9 @@ public final class DownloadPostsPatch {
     /** Adds one native-sized download action to image and video cards in scrolling feeds. */
     public static void attachFeedButtons(View root) {
         Context context = root.getContext();
+        if (!PatchSettings.available(context, PatchSettings.DOWNLOAD_TOOLS)) {
+            return;
+        }
         int imageFavorite = resourceId(context, "id", "image_item_favorite_button");
         int videoFavorite = resourceId(context, "id", "video_item_favorite_button");
         attachFeedButtons(root, imageFavorite, videoFavorite);
@@ -511,7 +510,9 @@ public final class DownloadPostsPatch {
         String title,
         boolean copy
     ) {
-        if (list.findViewWithTag(tag) != null) {
+        if (!PatchSettings.available(list.getContext(),
+            copy ? PatchSettings.COPY_LINK_BUTTON : PatchSettings.SHARE_LINK_BUTTON)
+            || list.findViewWithTag(tag) != null) {
             return;
         }
         TextView template = null;

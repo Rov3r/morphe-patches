@@ -146,11 +146,22 @@ tag, filename, signing pin, patch selection, version parser, and launch test
 configuration and review its authorized fixture source; do not simply trust
 arbitrary asset filenames.
 
+## Selectable patch coverage
+
+The APK smoke test explicitly selects all 17 VSCO features, including opt-in
+features, rather than relying on the default selection, and checks the resulting
+APK resource table for all selected markers. Keep the patch names in
+`health.py` in sync with the public patch definitions. The standalone synthetic
+suite additionally builds a restricted copy-link/hide-favorite variant to check
+that stale preferences cannot re-enable absent patches. A real VSCO fixture
+launch does not alone verify each individual selection.
+
 ## Offline runtime feature probes
 
 The scheduled Patch health workflow also builds a disposable synthetic Android
 instrumentation APK from the public extension Java sources and runs it twice on
-the same offline emulator, with test-app data cleared between runs. It is never
+the same offline emulator, with test-app data cleared between runs. A second
+synthetic APK checks selection isolation twice with only two feature markers. It is never
 installed into VSCO and does not use the private fixture, a VSCO account, network
 permission, or an API key. It exercises:
 
