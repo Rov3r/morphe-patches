@@ -146,6 +146,34 @@ tag, filename, signing pin, patch selection, version parser, and launch test
 configuration and review its authorized fixture source; do not simply trust
 arbitrary asset filenames.
 
+## Offline runtime feature probes
+
+The scheduled Patch health workflow also builds a disposable synthetic Android
+instrumentation APK from the public extension Java sources and runs it twice on
+the same offline emulator, with test-app data cleared between runs. It is never
+installed into VSCO and does not use the private fixture, a VSCO account, network
+permission, or an API key. It exercises:
+
+- filename templates, timestamp toggling and filename sanitization;
+- detail action attachment, duplicate prevention, copy/share slot rules and disabling tools;
+- image/video feed attachment, reuse of an injected button and enabling/disabling it;
+- reversible profile/feed/promotion visibility settings and restoration of original visibility;
+- tracking-query removal and preservation of unrelated link parameters;
+- HLS variant/audio selection, byte-range parsing and encrypted-playlist rejection.
+
+The probe uses synthetic IDs and views, not VSCO layouts, and compiles the public
+Java sources separately from the actual patch bundle. It does not establish that
+these behaviors work in the exact patched host APK, prove download or remux
+success, exercise a real Settings screen, or check authenticated feeds/profiles.
+The existing per-APK smoke statuses remain unchanged.
+
+A separate read-only **Patch feature probes** PR workflow runs the same suite
+when the extension or test automation changes. It has no GitHub write token or
+secrets. In scheduled Patch health, two matching assertion failures create a
+deduplicated feature-specific issue. Missing tooling, instrumentation crashes,
+partial output, and inconsistent results are blocked, not reported as confirmed
+feature bugs. The health run is non-green if any probe fails or is blocked.
+
 ## Local validation
 
 ```sh
