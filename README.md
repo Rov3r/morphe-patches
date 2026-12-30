@@ -10,9 +10,9 @@ bundle.
 ## Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.0.12](https://github.com/Rov3r/morphe-patches/releases/tag/v0.0.12)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;1 patches total
+> **[v0.1.0-dev.1](https://github.com/Rov3r/morphe-patches/releases/tag/v0.1.0-dev.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;17 patches total
 <details open>
-<summary>📦 VSCO&nbsp;&nbsp;•&nbsp;&nbsp;1 patch</summary>
+<summary>📦 VSCO&nbsp;&nbsp;•&nbsp;&nbsp;17 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -22,7 +22,23 @@ bundle.
 
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
-| [Download posts](#download-posts) | Adds configurable original-quality downloads, profile tools, feed cleanup, media controls, and privacy options. |  |
+| [Always unmute videos](#always-unmute-videos) | Keeps video playback unmuted. |  |
+| [Block marketing attribution](#block-marketing-attribution) | Disables selected marketing attribution integrations. |  |
+| [Block usage analytics](#block-usage-analytics) | Disables selected usage analytics integrations. |  |
+| [Copy media link](#copy-media-link) | Adds a tracking-clean direct-media link to the post menu and optionally the action row. |  |
+| [Disable video autoplay](#disable-video-autoplay) | Disables automatic video playback. |  |
+| [Download posts](#download-posts) | Adds original-quality photo and video downloads with configurable filenames and a remembered folder. |  |
+| [Hide Favorite action](#hide-favorite-action) | Hides the native Favorite action on post detail screens. |  |
+| [Hide Message action](#hide-message-action) | Hides the native Message action on post detail screens. |  |
+| [Hide Repost action](#hide-repost-action) | Hides the native Repost action on post detail screens. |  |
+| [Hide membership badge](#hide-membership-badge) | Hides membership badges on profiles. |  |
+| [Hide membership promotions](#hide-membership-promotions) | Hides membership prompts and upgrade cards. |  |
+| [Hide profile Follow button](#hide-profile-follow-button) | Hides the Follow/Following button on profiles. |  |
+| [Hide profile Message button](#hide-profile-message-button) | Hides the Message button and its divider on profiles. |  |
+| [Hide promotional cards](#hide-promotional-cards) | Hides editor, preset, recipe and studio promotional cards. |  |
+| [Hide suggested users](#hide-suggested-users) | Hides suggested-user carousels and follow suggestions. |  |
+| [Profile photo viewer](#profile-photo-viewer) | Long-press a profile photo to view it at full quality and optionally save it. |  |
+| [Share media link](#share-media-link) | Adds original-media sharing to the post menu and optionally the action row. |  |
 
 </details>
 

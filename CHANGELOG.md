@@ -1,3 +1,9 @@
+## [0.1.0-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.0.12...v0.1.0-dev.1) (2026-12-30)
+
+### ✨ New Features
+
+* **vsco:** make individual features selectable patches ([6b62e26](https://github.com/Rov3r/morphe-patches/commit/6b62e261178a056f5be023be572384db6d25a622))
+
 ## [0.0.12](https://github.com/Rov3r/morphe-patches/compare/v0.0.11...v0.0.12) (2026-12-30)
 
 ### 🐛 Bug Fixes
