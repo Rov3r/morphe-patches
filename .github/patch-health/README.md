@@ -156,6 +156,55 @@ suite additionally builds a restricted copy-link/hide-favorite variant to check
 that stale preferences cannot re-enable absent patches. A real VSCO fixture
 launch does not alone verify each individual selection.
 
+## Version-specific installed-fixture feature probes
+
+After the existing stock and all-selected patch/application/launch checks pass,
+the protected Patch Health job now runs a separate test-only instrumentation APK
+inside each installed patched VSCO fixture. It compiles **only the probe**, not
+a second copy of the runtime extension: reflection resolves the extension from
+the installed target's classloader and uses the target's real resource IDs.
+
+The test uses a disposable key to sign a temporary copy of the already-patched
+APK and the matching instrumentation APK. The original authorized fixture is
+not modified, the normal smoke check precedes re-signing, and neither test APK
+nor key is uploaded. The emulator stays offline and app data is cleared between
+two instrumentation attempts. All test packages are uninstalled afterwards.
+
+Per-version outcomes cover the following:
+
+| Check | What it exercises |
+| --- | --- |
+| Host layout integration | Real compiled layout XML: exactly one settings entry and the required download views for image/video feed and detail |
+| Download posts | Real injected button binding, duplicate prevention, preference visibility, filenames and HLS recognition |
+| Copy/share | Actual extension menu insertion and optional action-row behavior using real resource context |
+| Profile viewer | Listener installation and disabled long-press behavior, without fetching a photo |
+| Nine separate UI controls | Hide/restore views using resource IDs from each installed app version |
+| Autoplay | Actual native preference backup and restoration on clean app data |
+| Unmute | Actual extension player-adapter call against a controlled standalone player |
+| Usage analytics and marketing attribution | Removal/restoration of synthetic integration entries through the installed extension, not a live registry |
+| Independent selection | Repatch the same original fixture with only Copy media link; check exact markers, no download views/buttons or share action, and ignored stale preferences |
+
+This is installed-fixture integration coverage, not authenticated end-to-end UI
+coverage. The live VSCO launch is validated by the existing smoke test; probes
+use synthetic view instances, URLs and integrations inside the actual target
+process. Real feed navigation, the folder picker, authenticated media
+downloads/remuxing, profile fetching, native player wiring and actual analytics
+SDK behavior still require additional controlled test data or a test account.
+A missing or inaccessible prerequisite is blocked rather than declared passed.
+A failed assertion or missing known injected behavior must reproduce twice;
+an incomplete instrumentation run, failed test-copy installation, or inconsistent
+results are blocked. A failed copy-only patch application must also reproduce.
+
+No secret or permission changes are required. Private fixtures are read only in
+the existing protected main/dev health job. The public PR workflow exercises the
+same separate-APK harness using the synthetic full and restricted targets, with
+synthetic layout XML, without accessing any private APK. Only fixed version,
+feature ID, and status records are sent to the isolated reporting job. Repeated
+failures for declared supported versions create deduplicated issues keyed by
+version and feature; unsupported candidates are advisory in the workflow log.
+Blocked checks make the run non-green but never create confirmed-bug issues.
+The existing API-based repair jobs are unchanged.
+
 ## Offline runtime feature probes
 
 The scheduled Patch health workflow also builds a disposable synthetic Android

@@ -6,6 +6,7 @@ import re
 import shutil
 import sys
 import zipfile
+import xml.etree.ElementTree as ET
 
 from health import ROOT, Blocked, run
 
@@ -63,6 +64,14 @@ def build(work, selection_only=False):
             '<bool name="rov3r_vsco_feature_hide_action_favorite">true</bool></resources>',
             encoding="utf-8"
         )
+        # Mirror the independently selected target: no download view in any
+        # compiled layout. Resource IDs may still exist in this synthetic app.
+        for path in (resources / "layout").glob("*.xml"):
+            tree = ET.parse(path)
+            for child in list(tree.getroot()):
+                if child.tag == "com.rov3r.extension.vsco.MorpheDownloadButton":
+                    tree.getroot().remove(child)
+            tree.write(path, encoding="utf-8")
     command("compile synthetic resources", [tools / "aapt2", "compile", "--dir",
                                             resources, "-o", compiled])
     command("link test APK", [tools / "aapt2", "link", "-I", android, "--manifest",
