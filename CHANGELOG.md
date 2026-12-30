@@ -1,3 +1,9 @@
+## [0.0.12-dev.4](https://github.com/Rov3r/morphe-patches/compare/v0.0.12-dev.3...v0.0.12-dev.4) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **ci:** install emulator host library and isolate AVD directory ([72ae8ec](https://github.com/Rov3r/morphe-patches/commit/72ae8ec01d3cd7e5c1ba80ee9382ac6fab6690a2))
+
 ## [0.0.12-dev.3](https://github.com/Rov3r/morphe-patches/compare/v0.0.12-dev.2...v0.0.12-dev.3) (2026-12-30)
 
 ### 🐛 Bug Fixes
