@@ -48,7 +48,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/patch-health"
           emulator="$ANDROID_HOME/emulator/emulator"
           df -h "$HOME" "$RUNNER_TEMP" "$ANDROID_HOME"
-          "$emulator" -version
           serial=emulator-5554
           device_adb() { timeout 10s adb -s "$serial" "$@"; }
           unavailable() {
@@ -65,6 +64,7 @@ jobs:
           if ! sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64' >/dev/null 2>&1; then
             unavailable "Android emulator or system image installation failed"
           fi
+          "$emulator" -version
           if ! "$emulator" -accel-check >/dev/null 2>&1; then
             unavailable "Emulator hardware acceleration check failed"
           fi
