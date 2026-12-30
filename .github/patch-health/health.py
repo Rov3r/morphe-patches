@@ -347,13 +347,13 @@ def installed_feature_keys(apk):
     return set(re.findall(r"\bbool/rov3r_vsco_feature_([a-z_]+)\b", output))
 
 
-def patch_once(work, record, bundle, index):
+def patch_once(work, record, bundle, index, patches=PATCHES, expected_keys=FEATURE_KEYS):
     source = fixture_path(work, record)
-    output = work / f"patched-{index}.apk"
+    output = work / f"patched-{record['version']}-{index}.apk"
     output.unlink(missing_ok=True)
     args = ["java", "-jar", str(work / "morphe.jar"), "patch", "-p", str(bundle),
             "-o", str(output), "--exclusive"]
-    for name in PATCHES:
+    for name in patches:
         args.extend(["-e", name])
     if not record["supported"]:
         args.append("--force")
@@ -361,7 +361,7 @@ def patch_once(work, record, bundle, index):
     code, log = run(args, 600, work)
     if code or not output.is_file():
         # Report only explicit named patch failure, not CLI/setup/timeouts.
-        named_failure = any(any(name.lower() in line.lower() for name in PATCHES) and
+        named_failure = any(any(name.lower() in line.lower() for name in patches) and
                             re.search(r"\b(?:failed|failure|error|exception)\b", line, re.I)
                             for line in log.splitlines())
         return ("patch" if code not in (0, 125) and named_failure else "blocked"), None
@@ -376,7 +376,7 @@ def patch_once(work, record, bundle, index):
             return "blocked", None
         # Successful CLI output is not enough: every chosen feature must
         # actually be represented in the installed APK's resource table.
-        if installed_feature_keys(output) != FEATURE_KEYS:
+        if installed_feature_keys(output) != expected_keys:
             return "patch", None
     except (Blocked, OSError, ValueError, zipfile.BadZipFile):
         return "blocked", None
@@ -426,6 +426,7 @@ def check(work):
         except (Blocked, OSError):
             pass
         print(f"VSCO {version}: {result['status']}")
+    (work / "smoke-results.json").write_text(json.dumps(results), encoding="utf-8")
     with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
         print("results=" + json.dumps(results, separators=(",", ":")), file=stream)
     # A blocked test or partial smoke never becomes a green runtime verification.
