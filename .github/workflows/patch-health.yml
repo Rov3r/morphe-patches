@@ -86,11 +86,26 @@ jobs:
           if ! sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64' >/dev/null 2>&1; then
             unavailable "Android emulator or system image installation failed"
           fi
+          # QEMU links libpulse even when emulator audio is disabled.
+          if ! sudo apt-get update -qq || ! sudo apt-get install -y --no-install-recommends libpulse0; then
+            unavailable "Emulator host library installation failed"
+          fi
+          if ! "$emulator" -version >/dev/null 2>&1; then
+            unavailable "Emulator executable could not load"
+          fi
           if ! "$emulator" -accel-check >/dev/null 2>&1; then
             unavailable "Emulator hardware acceleration check failed"
           fi
-          if ! echo no | avdmanager create avd -n patch-health -k 'system-images;android-35;google_apis;x86_64' >/dev/null 2>&1; then
+          # Make both SDK tools use the same per-run AVD location, removed by cleanup.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/patch-health/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          if ! echo no | avdmanager create avd -n patch-health -k 'system-images;android-35;google_apis;x86_64' -p "$ANDROID_AVD_HOME/patch-health.avd" >/dev/null 2>&1; then
             unavailable "AVD creation failed"
+          fi
+          if [[ ! -f "$ANDROID_AVD_HOME/patch-health.ini" ]]; then
+            unavailable "AVD metadata not created in explicit directory"
           fi
           # Use the current software renderer rather than deprecated swiftshader_indirect.
           "$emulator" -avd patch-health -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim -gpu software -accel on >"$RUNNER_TEMP/patch-health/emulator.log" 2>&1 &
