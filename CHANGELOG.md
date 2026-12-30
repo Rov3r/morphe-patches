@@ -1,3 +1,10 @@
+## [0.0.11-dev.2](https://github.com/Rov3r/morphe-patches/compare/v0.0.11-dev.1...v0.0.11-dev.2) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **ci:** restore compatible semantic-release dependencies ([0b542f3](https://github.com/Rov3r/morphe-patches/commit/0b542f31c29d158fa8bf754d85658dcab0833dae))
+* **ci:** run locked semantic-release directly ([5cbef11](https://github.com/Rov3r/morphe-patches/commit/5cbef11da356daf3f90b73cfbb6a1836b8c5506a))
+
 ## [0.0.11-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.0.10...v0.0.11-dev.1) (2026-12-30)
 
 ### 🚀 Updated App Support
