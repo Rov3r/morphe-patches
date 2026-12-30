@@ -281,15 +281,25 @@ public final class FixtureProbe extends Instrumentation {
         expect(shortcut.getVisibility() == View.GONE);
     }
 
+    /** Capture the installed handler without invoking Android's detached-view fallback. */
+    private static final class ProfileImage extends ImageButton {
+        View.OnLongClickListener listener;
+        ProfileImage(Context context) { super(context); }
+        @Override public void setOnLongClickListener(View.OnLongClickListener value) {
+            super.setOnLongClickListener(value);
+            listener = value;
+        }
+    }
+
     private void profile() throws Exception {
-        ImageButton photo = new ImageButton(context);
+        ProfileImage photo = new ProfileImage(context);
         call(load("ProfilePhotoPatch"), "attachViewer",
             new Class<?>[] {View.class, String.class, String.class}, photo,
             "https://example.invalid/profile.jpg", "synthetic");
-        expect(photo.isLongClickable());
+        expect(photo.isLongClickable() && photo.listener != null);
         toggle("profile_photo_viewer", false);
         // Disabled must refuse the gesture; never invoke the enabled network path.
-        expect(!photo.performLongClick());
+        expect(!photo.listener.onLongClick(photo));
     }
 
     private void visibility(String key, String... aliases) throws Exception {
