@@ -1,3 +1,14 @@
+## [0.0.11](https://github.com/Rov3r/morphe-patches/compare/v0.0.10...v0.0.11) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **ci:** restore compatible semantic-release dependencies ([0b542f3](https://github.com/Rov3r/morphe-patches/commit/0b542f31c29d158fa8bf754d85658dcab0833dae))
+* **ci:** run locked semantic-release directly ([5cbef11](https://github.com/Rov3r/morphe-patches/commit/5cbef11da356daf3f90b73cfbb6a1836b8c5506a))
+
+### 🚀 Updated App Support
+
+* **vsco:** support VSCO 508 ([749df1f](https://github.com/Rov3r/morphe-patches/commit/749df1f9069d3ac7666c5bc158e21575f1c81b3f))
+
 ## [0.0.11-dev.2](https://github.com/Rov3r/morphe-patches/compare/v0.0.11-dev.1...v0.0.11-dev.2) (2026-12-30)
 
 ### 🐛 Bug Fixes
