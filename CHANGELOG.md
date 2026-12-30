@@ -1,3 +1,9 @@
+## [0.0.11-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.0.10...v0.0.11-dev.1) (2026-12-30)
+
+### 🚀 Updated App Support
+
+* **vsco:** support VSCO 508 ([749df1f](https://github.com/Rov3r/morphe-patches/commit/749df1f9069d3ac7666c5bc158e21575f1c81b3f))
+
 ## [0.0.10](https://github.com/Rov3r/morphe-patches/compare/v0.0.9...v0.0.10) (2026-10-23)
 
 ### 🐛 Bug Fixes
