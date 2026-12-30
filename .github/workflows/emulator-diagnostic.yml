@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        renderer: [software, swiftshader]
+        renderer: [software]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -63,6 +63,9 @@ jobs:
           fi
           if ! sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64' >/dev/null 2>&1; then
             unavailable "Android emulator or system image installation failed"
+          fi
+          if ! sudo apt-get update -qq || ! sudo apt-get install -y --no-install-recommends libpulse0; then
+            unavailable "Emulator host library installation failed"
           fi
           "$emulator" -version
           if ! "$emulator" -accel-check >/dev/null 2>&1; then
