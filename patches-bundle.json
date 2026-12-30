@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T15:16:43",
-  "description": "## [0.0.12-dev.2](https://github.com/Rov3r/morphe-patches/compare/v0.0.12-dev.1...v0.0.12-dev.2) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **ci:** resolve patch-health Android SDK tools explicitly ([e9cce02](https://github.com/Rov3r/morphe-patches/commit/e9cce02cc28a7d712fcd84472cfe0fce3ce8dda2))",
-  "download_url": "https://github.com/Rov3r/morphe-patches/releases/download/v0.0.12-dev.2/patches-0.0.12-dev.2.mpp",
+  "created_at": "2026-12-30T15:40:09",
+  "description": "## [0.0.12-dev.3](https://github.com/Rov3r/morphe-patches/compare/v0.0.12-dev.2...v0.0.12-dev.3) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **ci:** make patch health emulator startup reliable and diagnosable ([2c49892](https://github.com/Rov3r/morphe-patches/commit/2c4989260588ab89bb4f2fa808047a933fe4a513))",
+  "download_url": "https://github.com/Rov3r/morphe-patches/releases/download/v0.0.12-dev.3/patches-0.0.12-dev.3.mpp",
   "signature_download_url": "",
-  "version": "0.0.12-dev.2"
+  "version": "0.0.12-dev.3"
 }

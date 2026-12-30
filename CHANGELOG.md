@@ -1,3 +1,9 @@
+## [0.0.12-dev.3](https://github.com/Rov3r/morphe-patches/compare/v0.0.12-dev.2...v0.0.12-dev.3) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **ci:** make patch health emulator startup reliable and diagnosable ([2c49892](https://github.com/Rov3r/morphe-patches/commit/2c4989260588ab89bb4f2fa808047a933fe4a513))
+
 ## [0.0.12-dev.2](https://github.com/Rov3r/morphe-patches/compare/v0.0.12-dev.1...v0.0.12-dev.2) (2026-12-30)
 
 ### 🐛 Bug Fixes
