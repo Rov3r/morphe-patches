@@ -156,6 +156,12 @@ suite additionally builds a restricted copy-link/hide-favorite variant to check
 that stale preferences cannot re-enable absent patches. A real VSCO fixture
 launch does not alone verify each individual selection.
 
+## Opt-in live feature tests
+
+For authenticated navigation, owned media downloads and experimental network
+metadata observations, see [LIVE.md](LIVE.md). The live workflow is separately
+protected and manually dispatched; scheduled Patch Health remains offline.
+
 ## Version-specific installed-fixture feature probes
 
 After the existing stock and all-selected patch/application/launch checks pass,
