@@ -3,11 +3,19 @@ package com.rov3r.extension.vsco;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.net.ssl.SSLException;
 
 /** Bounded, local-only download outcomes. Never include exception messages or media identifiers. */
@@ -36,6 +44,118 @@ final class DownloadDiagnostics {
         this.source = source;
         this.video = video;
         this.organizeByUsername = organizeByUsername;
+    }
+
+    // Only fixed, non-identifying labels are retained. Never keep the URLs or error body.
+    static final class UrlFacts {
+        final String normalization;
+        final String query;
+
+        private UrlFacts(String normalization, String query) {
+            this.normalization = normalization;
+            this.query = query;
+        }
+
+        static UrlFacts compare(String original, String request) {
+            if (original == null || request == null) {
+                return new UrlFacts("UNKNOWN", "UNKNOWN");
+            }
+            String normalized = Reflect.ensureHttps(original);
+            String normalization = original.equals(request) ? "SAME"
+                : normalized.equals(request) ? "SCHEME_ONLY" : "CHANGED";
+            String query = "UNKNOWN";
+            try {
+                String before = URI.create(normalized).getRawQuery();
+                String after = URI.create(request).getRawQuery();
+                if (before == null && after == null) query = "ABSENT";
+                else if (before == null) query = "ADDED";
+                else if (after == null) query = "REMOVED";
+                else if (Objects.equals(before, after)) query = "PRESERVED";
+                else query = "CHANGED";
+            } catch (IllegalArgumentException ignored) {
+                // Do not retain malformed input.
+            }
+            return new UrlFacts(normalization, query);
+        }
+    }
+
+    private static final int MAX_ERROR_BYTES = 4096;
+    private static final Pattern ERROR_CODE = Pattern.compile(
+        "<Code>\\s*([A-Za-z]{1,48})\\s*</Code>|\"code\"\\s*:\\s*\"([A-Za-z]{1,48})\"",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private UrlFacts urlFacts = new UrlFacts("UNKNOWN", "UNKNOWN");
+    private String finalUrl = "UNKNOWN";
+    private String serverError = "UNKNOWN";
+    private String authChallenge = "UNKNOWN";
+
+    void urlFacts(UrlFacts facts) {
+        if (facts != null) urlFacts = facts;
+    }
+
+    void inspectHttpResponse(HttpURLConnection connection, String requestedUrl, int status) {
+        try {
+            // This only detects a changed final URL, not redirects back to the same URL.
+            finalUrl = requestedUrl.equals(connection.getURL().toString()) ? "SAME" : "CHANGED";
+            if (status != 401 && status != 403) return;
+            authChallenge = connection.getHeaderField("WWW-Authenticate") == null ? "NO" : "YES";
+            serverError = classifyCode(connection.getHeaderField("x-amz-error-code"));
+            if ("UNKNOWN".equals(serverError)) {
+                serverError = classifyCode(connection.getHeaderField("x-ms-error-code"));
+            }
+            if ("UNKNOWN".equals(serverError)) {
+                // Read only immediately available bytes from the existing error response.
+                // Do not wait for a body, retry the request, or store any raw response.
+                InputStream input = connection.getErrorStream();
+                if (input != null) {
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    byte[] chunk = new byte[512];
+                    while (bytes.size() < MAX_ERROR_BYTES) {
+                        int available = input.available();
+                        if (available <= 0) break;
+                        int count = input.read(chunk, 0, Math.min(chunk.length,
+                            Math.min(available, MAX_ERROR_BYTES - bytes.size())));
+                        if (count <= 0) break;
+                        bytes.write(chunk, 0, count);
+                    }
+                    serverError = classifyBody(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Best effort only; diagnostics must not change the transfer result.
+        }
+    }
+
+    static String classifyBody(String body) {
+        if (body == null) return "UNKNOWN";
+        Matcher matcher = ERROR_CODE.matcher(body);
+        if (!matcher.find()) return "UNKNOWN";
+        return classifyCode(matcher.group(1) != null ? matcher.group(1) : matcher.group(2));
+    }
+
+    static String classifyCode(String code) {
+        if (code == null) return "UNKNOWN";
+        switch (code.trim()) {
+            case "ExpiredToken":
+            case "RequestExpired":
+            case "TokenExpired":
+                return "EXPIRED";
+            case "SignatureDoesNotMatch":
+            case "InvalidSignature":
+            case "InvalidToken":
+                return "INVALID_SIGNATURE_OR_TOKEN";
+            case "AccessDenied":
+            case "Forbidden":
+            case "AuthorizationFailure":
+                return "ACCESS_DENIED";
+            case "AuthenticationFailed":
+            case "InvalidAccessKeyId":
+            case "Unauthorized":
+                return "AUTH_REQUIRED";
+            default:
+                return "UNKNOWN";
+        }
     }
 
     void stage(Stage stage) {
@@ -90,6 +210,9 @@ final class DownloadDiagnostics {
             + " usernameFolders=" + organizeByUsername + " stage=" + stage
             + " error=" + (!saved && "none".equals(error) ? "NO_RESULT" : error)
             + " http=" + (httpStatus == 0 ? "-" : Integer.toString(httpStatus))
+            + " normalization=" + urlFacts.normalization + " query=" + urlFacts.query
+            + " finalUrl=" + finalUrl + " serverError=" + serverError
+            + " authChallenge=" + authChallenge
             + " bytes=" + bytes + " elapsedMs=" + ((System.nanoTime() - started) / 1000000L);
         try {
             append(context, line);
