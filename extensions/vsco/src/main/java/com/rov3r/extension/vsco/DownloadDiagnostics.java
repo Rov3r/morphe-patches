@@ -81,7 +81,8 @@ final class DownloadDiagnostics {
 
     private static final int MAX_ERROR_BYTES = 4096;
     private static final Pattern ERROR_CODE = Pattern.compile(
-        "<Code>\\s*([A-Za-z]{1,48})\\s*</Code>|\"code\"\\s*:\\s*\"([A-Za-z]{1,48})\"",
+        "<Code>\\s*([A-Za-z_]{1,48})\\s*</Code>"
+            + "|\"(?:code|error)\"\\s*:\\s*\"([A-Za-z_]{1,48})\"",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -130,8 +131,11 @@ final class DownloadDiagnostics {
     static String classifyBody(String body) {
         if (body == null) return "UNKNOWN";
         Matcher matcher = ERROR_CODE.matcher(body);
-        if (!matcher.find()) return "UNKNOWN";
-        return classifyCode(matcher.group(1) != null ? matcher.group(1) : matcher.group(2));
+        while (matcher.find()) {
+            String category = classifyCode(matcher.group(1) != null ? matcher.group(1) : matcher.group(2));
+            if (!"UNKNOWN".equals(category)) return category;
+        }
+        return "UNKNOWN";
     }
 
     static String classifyCode(String code) {
@@ -140,18 +144,24 @@ final class DownloadDiagnostics {
             case "ExpiredToken":
             case "RequestExpired":
             case "TokenExpired":
+            case "expired_token":
                 return "EXPIRED";
             case "SignatureDoesNotMatch":
             case "InvalidSignature":
             case "InvalidToken":
+            case "invalid_token":
+            case "invalid_signature":
                 return "INVALID_SIGNATURE_OR_TOKEN";
             case "AccessDenied":
             case "Forbidden":
             case "AuthorizationFailure":
+            case "access_denied":
+            case "insufficient_scope":
                 return "ACCESS_DENIED";
             case "AuthenticationFailed":
             case "InvalidAccessKeyId":
             case "Unauthorized":
+            case "unauthorized":
                 return "AUTH_REQUIRED";
             default:
                 return "UNKNOWN";
