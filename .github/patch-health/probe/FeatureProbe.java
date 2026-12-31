@@ -42,6 +42,7 @@ public final class FeatureProbe extends Instrumentation {
                 return;
             }
             probe(results, "filename-template", this::filenames);
+            probe(results, "download-diagnostics", this::downloadDiagnostics);
             probe(results, "detail-actions", this::detailActions);
             probe(results, "feed-actions", this::feedActions);
             probe(results, "visibility-toggles", this::visibility);
@@ -92,6 +93,42 @@ public final class FeatureProbe extends Instrumentation {
         prefs.edit().putBoolean(PatchSettings.INCLUDE_TIMESTAMP, false)
             .putString(PatchSettings.FILE_NAME_TEMPLATE, "../").commit();
         expect(filename("42", "sample", "image", ".jpg").equals("vsco_post.jpg"));
+    }
+
+    private void downloadDiagnostics() {
+        DownloadDiagnostics.clear(context);
+        expect(DownloadDiagnostics.report(context).contains("No completed download attempts."));
+        DownloadDiagnostics denied = new DownloadDiagnostics(
+            DownloadDiagnostics.Source.POST, false, true
+        );
+        denied.stage(DownloadDiagnostics.Stage.USER_FOLDER);
+        denied.failure(new SecurityException("private-account/path?token=secret"));
+        denied.record(context, false);
+        String report = DownloadDiagnostics.report(context);
+        expect(report.contains("FAILED source=POST media=image usernameFolders=true stage=USER_FOLDER error=SECURITY"));
+        expect(!report.contains("private-account") && !report.contains("secret"));
+        DownloadDiagnostics http = new DownloadDiagnostics(
+            DownloadDiagnostics.Source.POST, true, false
+        );
+        http.failure(new HlsDownloader.HttpStatusException(403, true));
+        http.record(context, false);
+        expect(DownloadDiagnostics.report(context).contains("stage=HLS_PLAYLIST_HTTP error=HTTP_STATUS http=403"));
+        DownloadDiagnostics saved = new DownloadDiagnostics(
+            DownloadDiagnostics.Source.PROFILE, false, false
+        );
+        saved.stage(DownloadDiagnostics.Stage.CLOSE_DOCUMENT);
+        saved.bytesWritten(42);
+        expect(saved.hasBytes());
+        saved.record(context, true);
+        expect(DownloadDiagnostics.report(context).contains("SAVED source=PROFILE"));
+        for (int i = 0; i < 20; i++) {
+            saved.record(context, true);
+        }
+        report = DownloadDiagnostics.report(context);
+        expect(report.split("\\n").length == 21);
+        expect(!report.contains("USER_FOLDER") && !report.contains("HLS_PLAYLIST_HTTP"));
+        DownloadDiagnostics.clear(context);
+        expect(DownloadDiagnostics.report(context).contains("No completed download attempts."));
     }
 
     private int id(String name) {
