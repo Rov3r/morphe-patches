@@ -16,7 +16,7 @@ PACKAGE = "com.rov3r.patchhealth"
 COMPONENT = PACKAGE + "/com.rov3r.extension.vsco.FeatureProbe"
 FULL_FEATURES = (
     "filename-template", "detail-actions", "feed-actions",
-    "visibility-toggles", "link-privacy", "hls-playlist",
+    "visibility-toggles", "link-privacy", "hls-playlist", "download-diagnostics",
 )
 SELECTION_FEATURES = ("selection-isolation",)
 FEATURES = FULL_FEATURES + SELECTION_FEATURES
