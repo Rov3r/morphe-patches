@@ -121,6 +121,14 @@ public final class FeatureProbe extends Instrumentation {
             "{\"code\":\"SignatureDoesNotMatch\",\"message\":\"private secret\"}")));
         expect("UNKNOWN".equals(DownloadDiagnostics.classifyBody(
             "<Code>private</Code><Message>AccessDenied</Message>")));
+        expect("INVALID_SIGNATURE_OR_TOKEN".equals(DownloadDiagnostics.classifyBody(
+            "{\"error\":\"invalid_token\",\"error_description\":\"private secret\"}")));
+        expect("ACCESS_DENIED".equals(DownloadDiagnostics.classifyBody(
+            "{\"error\":\"insufficient_scope\"}")));
+        expect("EXPIRED".equals(DownloadDiagnostics.classifyBody(
+            "{\"code\":\"UnknownOuterCode\",\"error\":{\"code\":\"expired_token\"}}")));
+        expect("UNKNOWN".equals(DownloadDiagnostics.classifyBody(
+            "{\"error\":\"private_secret\",\"error_description\":\"invalid_token\"}")));
         denied.urlFacts(changed);
         denied.record(context, false);
         String networkReport = DownloadDiagnostics.report(context);
