@@ -107,6 +107,25 @@ public final class FeatureProbe extends Instrumentation {
         String report = DownloadDiagnostics.report(context);
         expect(report.contains("FAILED source=POST media=image usernameFolders=true stage=USER_FOLDER error=SECURITY"));
         expect(!report.contains("private-account") && !report.contains("secret"));
+        DownloadDiagnostics.UrlFacts same = DownloadDiagnostics.UrlFacts.compare(
+            "//example.invalid/private?sig=a%2Fb", "https://example.invalid/private?sig=a%2Fb");
+        expect("SCHEME_ONLY".equals(same.normalization) && "PRESERVED".equals(same.query));
+        DownloadDiagnostics.UrlFacts changed = DownloadDiagnostics.UrlFacts.compare(
+            "https://example.invalid/private?sig=a%2Fb", "https://example.invalid/private?sig=a/b");
+        expect("CHANGED".equals(changed.normalization) && "CHANGED".equals(changed.query));
+        expect("REMOVED".equals(DownloadDiagnostics.UrlFacts.compare(
+            "https://example.invalid/private?sig=secret", "https://example.invalid/private").query));
+        expect("EXPIRED".equals(DownloadDiagnostics.classifyBody(
+            "<Error><Code>ExpiredToken</Code><Message>private secret</Message></Error>")));
+        expect("INVALID_SIGNATURE_OR_TOKEN".equals(DownloadDiagnostics.classifyBody(
+            "{\"code\":\"SignatureDoesNotMatch\",\"message\":\"private secret\"}")));
+        expect("UNKNOWN".equals(DownloadDiagnostics.classifyBody(
+            "<Code>private</Code><Message>AccessDenied</Message>")));
+        denied.urlFacts(changed);
+        denied.record(context, false);
+        String networkReport = DownloadDiagnostics.report(context);
+        expect(networkReport.contains("normalization=CHANGED query=CHANGED"));
+        expect(!networkReport.contains("example.invalid") && !networkReport.contains("sig="));
         DownloadDiagnostics http = new DownloadDiagnostics(
             DownloadDiagnostics.Source.POST, true, false
         );

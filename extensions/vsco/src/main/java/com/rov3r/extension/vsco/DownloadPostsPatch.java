@@ -794,7 +794,7 @@ public final class DownloadPostsPatch {
         String fileName,
         String mimeType
     ) {
-        DownloadInfo info = new DownloadInfo(url, safeFilePart(username), fileName, mimeType);
+        DownloadInfo info = new DownloadInfo(url, safeFilePart(username), fileName, mimeType, null);
         Context appContext = context.getApplicationContext();
         showToast(appContext, "Downloading " + fileName);
         new Thread(() -> {
@@ -857,7 +857,7 @@ public final class DownloadPostsPatch {
                 isVideo ? "video" : "image",
                 extension
             );
-            return new DownloadInfo(downloadUrl, username, fileName, mimeType);
+            return new DownloadInfo(downloadUrl, username, fileName, mimeType, sourceUrl);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return null;
         }
@@ -870,6 +870,7 @@ public final class DownloadPostsPatch {
             source, info.mimeType.startsWith("video/"),
             PatchSettings.enabled(context, PatchSettings.ORGANIZE_BY_USERNAME, true)
         );
+        trace.urlFacts(info.urlFacts);
         boolean saved = false;
         try {
             saved = transferToFolder(context, treeUri, info, trace);
@@ -916,6 +917,7 @@ public final class DownloadPostsPatch {
             connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) VSCO");
             int responseCode = connection.getResponseCode();
             trace.httpStatus(responseCode);
+            trace.inspectHttpResponse(connection, info.url, responseCode);
             if (responseCode < 200 || responseCode >= 300) {
                 return false;
             }
@@ -1317,12 +1319,16 @@ public final class DownloadPostsPatch {
         private final String username;
         private final String fileName;
         private final String mimeType;
+        private final DownloadDiagnostics.UrlFacts urlFacts;
 
-        private DownloadInfo(String url, String username, String fileName, String mimeType) {
+        private DownloadInfo(
+            String url, String username, String fileName, String mimeType, String originalUrl
+        ) {
             this.url = url;
             this.username = username;
             this.fileName = fileName;
             this.mimeType = mimeType;
+            this.urlFacts = DownloadDiagnostics.UrlFacts.compare(originalUrl, url);
         }
     }
 
