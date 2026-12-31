@@ -85,8 +85,9 @@ filenames or folder organization.
 If a download fails after starting, open **Patch Settings → Copy download
 diagnostics** and paste the report into your bug report. The last 20 completed
 transfers are stored locally with their stage, error category, HTTP status (if
-available), and byte count, but no URLs, filenames, usernames, destination paths,
-account credentials or response bodies. Use **Clear download diagnostics** to
+available), byte count, URL normalization and query-preservation categories, and
+best-effort fixed authorization error categories, but no URLs, filenames,
+usernames, destination paths, account credentials or response bodies. Use **Clear download diagnostics** to
 remove the history. Nothing is uploaded automatically.
 
 When upgrading from the old combined patch, explicitly select any previously
