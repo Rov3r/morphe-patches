@@ -82,6 +82,13 @@ saving, rather than listed as standalone patches. Filename templates support
 `{id}`, `{username}`, `{type}`, and `{timestamp}`. Location is never used in
 filenames or folder organization.
 
+If a download fails after starting, open **Patch Settings → Copy download
+diagnostics** and paste the report into your bug report. The last 20 completed
+transfers are stored locally with their stage, error category, HTTP status (if
+available), and byte count, but no URLs, filenames, usernames, destination paths,
+account credentials or response bodies. Use **Clear download diagnostics** to
+remove the history. Nothing is uploaded automatically.
+
 When upgrading from the old combined patch, explicitly select any previously
 used optional UI, media or privacy feature to retain it. If removing all patches,
 turn off "Disable video autoplay" first if previously enabled, so that its saved
