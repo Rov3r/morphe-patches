@@ -1,3 +1,13 @@
+## [0.1.0-dev.2](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.1...v0.1.0-dev.2) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **vsco:** trace download transfer and storage failures ([fc7b8cb](https://github.com/Rov3r/morphe-patches/commit/fc7b8cb7523cd51a7dc009a0b3732d9542a0aee3))
+
+### ✨ New Features
+
+* **vsco:** retain privacy-safe download history ([f3bfc7c](https://github.com/Rov3r/morphe-patches/commit/f3bfc7c965ee09c945780d00cf6536841819ffae))
+
 ## [0.1.0-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.0.12...v0.1.0-dev.1) (2026-12-30)
 
 ### ✨ New Features
