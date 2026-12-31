@@ -798,7 +798,7 @@ public final class DownloadPostsPatch {
         Context appContext = context.getApplicationContext();
         showToast(appContext, "Downloading " + fileName);
         new Thread(() -> {
-            boolean saved = downloadToFolder(appContext, destination, info);
+            boolean saved = downloadToFolder(appContext, destination, info, DownloadDiagnostics.Source.PROFILE);
             showToast(appContext, saved ? "Saved " + fileName : "Couldn't download " + fileName);
         }, "Morphe-VSCO-External-Download").start();
     }
@@ -813,7 +813,7 @@ public final class DownloadPostsPatch {
         final Context appContext = context.getApplicationContext();
         showToast(appContext, "Downloading " + info.fileName);
         new Thread(() -> {
-            boolean saved = downloadToFolder(appContext, destination, info);
+            boolean saved = downloadToFolder(appContext, destination, info, DownloadDiagnostics.Source.POST);
             showToast(
                 appContext,
                 saved ? "Saved " + info.fileName : "Couldn't download " + info.fileName
@@ -863,17 +863,41 @@ public final class DownloadPostsPatch {
         }
     }
 
-    private static boolean downloadToFolder(Context context, Uri treeUri, DownloadInfo info) {
+    private static boolean downloadToFolder(
+        Context context, Uri treeUri, DownloadInfo info, DownloadDiagnostics.Source source
+    ) {
+        DownloadDiagnostics trace = new DownloadDiagnostics(
+            source, info.mimeType.startsWith("video/"),
+            PatchSettings.enabled(context, PatchSettings.ORGANIZE_BY_USERNAME, true)
+        );
+        boolean saved = false;
+        try {
+            saved = transferToFolder(context, treeUri, info, trace);
+            return saved;
+        } catch (RuntimeException failure) {
+            trace.failure(failure);
+            return false;
+        } finally {
+            trace.record(context, saved);
+        }
+    }
+
+    private static boolean transferToFolder(
+        Context context, Uri treeUri, DownloadInfo info, DownloadDiagnostics trace
+    ) {
         ContentResolver resolver = context.getContentResolver();
         Uri outputUri = null;
         HttpURLConnection connection = null;
+        boolean saved = false;
         try {
+            trace.stage(DownloadDiagnostics.Stage.DESTINATION);
             Uri root = DocumentsContract.buildDocumentUriUsingTree(
                 treeUri,
                 DocumentsContract.getTreeDocumentId(treeUri)
             );
             Uri outputFolder = root;
-            if (PatchSettings.enabled(context, PatchSettings.ORGANIZE_BY_USERNAME, true)) {
+            if (trace.organizeByUsername) {
+                trace.stage(DownloadDiagnostics.Stage.USER_FOLDER);
                 outputFolder = findOrCreateDirectory(resolver, root, info.username);
                 if (outputFolder == null) {
                     return false;
@@ -881,15 +905,17 @@ public final class DownloadPostsPatch {
             }
 
             if (HlsDownloader.isHls(info.url)) {
-                return saveHls(context, resolver, outputFolder, info);
+                return saveHls(context, resolver, outputFolder, info, trace);
             }
 
+            trace.stage(DownloadDiagnostics.Stage.HTTP_RESPONSE);
             connection = (HttpURLConnection) new URL(info.url).openConnection();
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(60000);
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) VSCO");
             int responseCode = connection.getResponseCode();
+            trace.httpStatus(responseCode);
             if (responseCode < 200 || responseCode >= 300) {
                 return false;
             }
@@ -897,45 +923,30 @@ public final class DownloadPostsPatch {
             if (contentType != null && contentType.toLowerCase(java.util.Locale.US).contains("mpegurl")) {
                 connection.disconnect();
                 connection = null;
-                return saveHls(context, resolver, outputFolder, info);
+                return saveHls(context, resolver, outputFolder, info, trace);
             }
 
+            trace.stage(DownloadDiagnostics.Stage.CREATE_DOCUMENT);
             outputUri = DocumentsContract.createDocument(
-                resolver,
-                outputFolder,
-                info.mimeType,
-                info.fileName
+                resolver, outputFolder, info.mimeType, info.fileName
             );
             if (outputUri == null) {
                 return false;
             }
 
-            try (
-                InputStream input = new BufferedInputStream(connection.getInputStream());
-                OutputStream rawOutput = resolver.openOutputStream(outputUri, "w");
-                OutputStream output = rawOutput == null ? null : new BufferedOutputStream(rawOutput)
-            ) {
-                if (output == null) {
-                    DocumentsContract.deleteDocument(resolver, outputUri);
-                    return false;
-                }
-                byte[] buffer = new byte[32768];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    output.write(buffer, 0, count);
-                }
+            trace.stage(DownloadDiagnostics.Stage.OPEN_INPUT);
+            try (InputStream input = new BufferedInputStream(connection.getInputStream())) {
+                saved = writeDocument(resolver, outputUri, input, trace);
             }
-            return true;
-        } catch (IOException | RuntimeException ignored) {
-            if (outputUri != null) {
-                try {
-                    DocumentsContract.deleteDocument(resolver, outputUri);
-                } catch (Exception ignoredDeleteFailure) {
-                    // The provider may already have removed an incomplete document.
-                }
-            }
+            return saved;
+        } catch (IOException | RuntimeException failure) {
+            saved = false;
+            trace.failure(failure);
             return false;
         } finally {
+            if (!saved) {
+                deleteIncompleteDocument(resolver, outputUri);
+            }
             if (connection != null) {
                 connection.disconnect();
             }
@@ -947,11 +958,15 @@ public final class DownloadPostsPatch {
         Context context,
         ContentResolver resolver,
         Uri outputFolder,
-        DownloadInfo info
+        DownloadInfo info,
+        DownloadDiagnostics trace
     ) {
         HlsDownloader.Result result = null;
         Uri outputUri = null;
+        boolean saved = false;
         try {
+            trace.stage(DownloadDiagnostics.Stage.HLS_DOWNLOAD);
+            trace.httpStatus(0);
             result = HlsDownloader.download(context, info.url);
             if (result == null) {
                 return false;
@@ -962,40 +977,67 @@ public final class DownloadPostsPatch {
                 fileName = fileName.substring(0, dot);
             }
             fileName += result.extension;
+            trace.stage(DownloadDiagnostics.Stage.CREATE_DOCUMENT);
             outputUri = DocumentsContract.createDocument(
                 resolver, outputFolder, result.mimeType, fileName
             );
             if (outputUri == null) {
                 return false;
             }
-            try (
-                InputStream input = new BufferedInputStream(new java.io.FileInputStream(result.file));
-                OutputStream rawOutput = resolver.openOutputStream(outputUri, "w");
-                OutputStream output = rawOutput == null ? null : new BufferedOutputStream(rawOutput)
-            ) {
-                if (output == null) {
-                    DocumentsContract.deleteDocument(resolver, outputUri);
-                    return false;
-                }
-                byte[] buffer = new byte[32768];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    output.write(buffer, 0, count);
-                }
+            trace.stage(DownloadDiagnostics.Stage.OPEN_INPUT);
+            try (InputStream input = new BufferedInputStream(new java.io.FileInputStream(result.file))) {
+                saved = writeDocument(resolver, outputUri, input, trace);
             }
-            return true;
-        } catch (IOException | RuntimeException ignored) {
-            if (outputUri != null) {
-                try {
-                    DocumentsContract.deleteDocument(resolver, outputUri);
-                } catch (Exception ignoredDeleteFailure) {
-                    // The provider may already have removed an incomplete document.
-                }
-            }
+            return saved;
+        } catch (IOException | RuntimeException failure) {
+            saved = false;
+            trace.failure(failure);
             return false;
         } finally {
+            if (!saved) {
+                deleteIncompleteDocument(resolver, outputUri);
+            }
             if (result != null) {
                 result.file.delete();
+            }
+        }
+    }
+
+    private static boolean writeDocument(
+        ContentResolver resolver, Uri outputUri, InputStream input, DownloadDiagnostics trace
+    ) throws IOException {
+        trace.stage(DownloadDiagnostics.Stage.OPEN_OUTPUT);
+        OutputStream rawOutput = resolver.openOutputStream(outputUri, "w");
+        if (rawOutput == null) {
+            return false;
+        }
+        try (OutputStream output = new BufferedOutputStream(rawOutput)) {
+            byte[] buffer = new byte[32768];
+            while (true) {
+                trace.stage(DownloadDiagnostics.Stage.READ_MEDIA);
+                int count = input.read(buffer);
+                if (count == -1) {
+                    break;
+                }
+                trace.stage(DownloadDiagnostics.Stage.WRITE_DOCUMENT);
+                output.write(buffer, 0, count);
+                trace.bytesWritten(count);
+            }
+            trace.stage(DownloadDiagnostics.Stage.CLOSE_DOCUMENT);
+        }
+        if (!trace.hasBytes()) {
+            trace.stage(DownloadDiagnostics.Stage.EMPTY_MEDIA);
+            return false;
+        }
+        return true;
+    }
+
+    private static void deleteIncompleteDocument(ContentResolver resolver, Uri outputUri) {
+        if (outputUri != null) {
+            try {
+                DocumentsContract.deleteDocument(resolver, outputUri);
+            } catch (Exception ignoredDeleteFailure) {
+                // The provider may already have removed an incomplete document.
             }
         }
     }
