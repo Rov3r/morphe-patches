@@ -2,6 +2,8 @@ package com.rov3r.extension.vsco;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.SharedPreferences;
@@ -257,6 +259,35 @@ public final class PatchSettings {
             chooseFolder.setText("Choose download folder");
             chooseFolder.setOnClickListener(view -> DownloadPostsPatch.chooseDownloadDestination(activity));
             content.addView(chooseFolder, matchWrap());
+
+            TextView diagnosticsHelp = label(
+                activity,
+                "Download diagnostics keep the last 20 completed attempts locally. "
+                    + "They contain no media links, usernames, filenames or account credentials."
+            );
+            diagnosticsHelp.setTextSize(12f);
+            content.addView(diagnosticsHelp);
+            Button copyDiagnostics = new Button(activity);
+            copyDiagnostics.setText("Copy download diagnostics");
+            copyDiagnostics.setOnClickListener(view -> {
+                ClipboardManager clipboard =
+                    (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText(
+                        "Download diagnostics", DownloadDiagnostics.report(activity)
+                    ));
+                    Toast.makeText(activity, "Download diagnostics copied", Toast.LENGTH_SHORT).show();
+                }
+            });
+            content.addView(copyDiagnostics, matchWrap());
+
+            Button clearDiagnostics = new Button(activity);
+            clearDiagnostics.setText("Clear download diagnostics");
+            clearDiagnostics.setOnClickListener(view -> {
+                DownloadDiagnostics.clear(activity);
+                Toast.makeText(activity, "Download diagnostics cleared", Toast.LENGTH_SHORT).show();
+            });
+            content.addView(clearDiagnostics, matchWrap());
         }
 
         addFeatureSection(
@@ -364,6 +395,7 @@ public final class PatchSettings {
                         .remove(FILE_NAME_TEMPLATE).remove(DESTINATION_KEY);
                 }
                 editor.apply();
+                if (hasDownloads) DownloadDiagnostics.clear(activity);
                 applyAutoplayPreference(activity, enabled(activity, DISABLE_VIDEO_AUTOPLAY, false));
                 applyAnalyticsPreferences();
                 applyPreferences(activity, activity.getWindow().getDecorView());
