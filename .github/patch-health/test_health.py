@@ -175,7 +175,7 @@ class HealthTests(unittest.TestCase):
                 self.assertEqual(args[-1], str(work / "vsco-508.apks"))
                 self.assertEqual([args[i + 1] for i, arg in enumerate(args) if arg == "-e"],
                                  list(health.PATCHES))
-                self.assertEqual(len(health.PATCHES), 18)
+                self.assertEqual(len(health.PATCHES), 19)
 
     def test_pin_validation(self):
         self.assertEqual(health.pin("AA:" * 31 + "AA", "test"), "aa" * 32)
