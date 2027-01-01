@@ -162,6 +162,7 @@ public final class FeatureProbe extends Instrumentation {
         DownloadDiagnostics.clear(context);
         expect(DownloadDiagnostics.report(context).contains("No completed download attempts."));
         repeatDownloadDiagnostics();
+        edgeDownloadDiagnostics();
     }
 
     private void repeatDownloadDiagnostics() throws Exception {
@@ -176,7 +177,7 @@ public final class FeatureProbe extends Instrumentation {
         expect(report.contains("previousProcess=UNKNOWN previousRequest=UNKNOWN previousFinal=UNKNOWN"));
         recordResponse(request, firstTarget, 403, "0", "");
         expect(lastDiagnostic().contains("previousProcess=SAME previousRequest=SAME previousFinal=SAME"));
-        expect(lastDiagnostic().contains("cacheAge=ZERO errorBody=NO_IMMEDIATE_BYTES"));
+        expect(lastDiagnostic().contains("cacheAge=ZERO errorBody=EMPTY"));
         // Simulate a process restart without a live app: retain the comparison
         // key and markers but replace only the synthetic previous process nonce.
         String stateKey = "download_diagnostics_comparison";
@@ -223,6 +224,74 @@ public final class FeatureProbe extends Instrumentation {
         trace.httpStatus(status);
         trace.inspectHttpResponse(response, request, status);
         trace.record(context, status == 200);
+    }
+
+    private void edgeDownloadDiagnostics() throws Exception {
+        expect("ACCESS_DENIED".equals(DownloadDiagnostics.classifyHtml("<html><title>403 Forbidden</title></html>")));
+        expect("POSSIBLE_CHALLENGE".equals(DownloadDiagnostics.classifyHtml("<title>Just a moment...</title>")));
+        expect("UNKNOWN".equals(DownloadDiagnostics.classifyHtml("<title>private-secret</title><p>Access denied</p>")));
+        expect("HIT".equals(DownloadDiagnostics.classifyCacheResult(null, "Hit from cloudfront")));
+        expect("OTHER".equals(DownloadDiagnostics.classifyCacheResult("private-secret", null)));
+        String url = "https://example.invalid/private?sig=secret";
+        // available() reports zero even though read() can return a delayed body.
+        byte[] html = "<title>Access Denied</title><p>private-secret</p>".getBytes(StandardCharsets.UTF_8);
+        InputStream delayed = new ByteArrayInputStream(html) {
+            @Override public synchronized int available() { return 0; }
+        };
+        recordEdgeResponse(url, delayed);
+        String report = lastDiagnostic();
+        expect(report.contains("serverError=ACCESS_DENIED"));
+        expect(report.contains("errorBody=READ responseType=HTML cdnHint=CLOUDFLARE_HINT"));
+        expect(report.contains("challengeHint=EXPLICIT cacheResult=MISS retryAfter=PRESENT"));
+        expect(!report.contains("private-secret") && !report.contains("example.invalid"));
+
+        byte[] oversized = new byte[8192];
+        java.util.Arrays.fill(oversized, (byte) 'x');
+        ByteArrayInputStream large = new ByteArrayInputStream(oversized);
+        recordEdgeResponse(url, large);
+        expect(lastDiagnostic().contains("errorBody=LIMIT"));
+        expect(large.available() == 4096);
+
+        InputStream blocked = new InputStream() {
+            @Override public int read() throws java.io.IOException {
+                try {
+                    Thread.sleep(10000);
+                    return -1;
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new java.io.IOException("private-secret");
+                }
+            }
+        };
+        long started = System.nanoTime();
+        recordEdgeResponse(url, blocked);
+        expect(lastDiagnostic().contains("errorBody=TIMEOUT"));
+        expect((System.nanoTime() - started) / 1000000L < 3000);
+        DownloadDiagnostics.clear(context);
+    }
+
+    private void recordEdgeResponse(String url, InputStream input) throws Exception {
+        HttpURLConnection response = new HttpURLConnection(new URL(url)) {
+            @Override public void connect() {}
+            @Override public void disconnect() {}
+            @Override public boolean usingProxy() { return false; }
+            @Override public String getHeaderField(String name) {
+                switch (name) {
+                    case "Content-Type": return "text/html; charset=utf-8";
+                    case "CF-Ray": return "private-secret";
+                    case "cf-mitigated": return "challenge";
+                    case "CF-Cache-Status": return "MISS";
+                    case "Retry-After": return "60";
+                    default: return null;
+                }
+            }
+            @Override public InputStream getErrorStream() { return input; }
+        };
+        DownloadDiagnostics trace = new DownloadDiagnostics(DownloadDiagnostics.Source.POST, false, true);
+        trace.stage(DownloadDiagnostics.Stage.HTTP_RESPONSE);
+        trace.httpStatus(403);
+        trace.inspectHttpResponse(response, url, 403);
+        trace.record(context, false);
     }
 
     private int id(String name) {
