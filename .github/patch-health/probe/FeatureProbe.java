@@ -15,11 +15,6 @@ import android.widget.RelativeLayout;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /** Test-only instrumentation. No host app, account, media content or network permission. */
@@ -100,7 +95,7 @@ public final class FeatureProbe extends Instrumentation {
         expect(filename("42", "sample", "image", ".jpg").equals("vsco_post.jpg"));
     }
 
-    private void downloadDiagnostics() throws Exception {
+    private void downloadDiagnostics() {
         DownloadDiagnostics.clear(context);
         expect(DownloadDiagnostics.report(context).contains("No completed download attempts."));
         DownloadDiagnostics denied = new DownloadDiagnostics(
@@ -161,68 +156,6 @@ public final class FeatureProbe extends Instrumentation {
         expect(!report.contains("USER_FOLDER") && !report.contains("HLS_PLAYLIST_HTTP"));
         DownloadDiagnostics.clear(context);
         expect(DownloadDiagnostics.report(context).contains("No completed download attempts."));
-        repeatDownloadDiagnostics();
-    }
-
-    private void repeatDownloadDiagnostics() throws Exception {
-        String request = "https://example.invalid/private?sig=original-secret";
-        String firstTarget = "https://cdn.invalid/private?sig=redirect-secret";
-        recordResponse(request, firstTarget, 403, "120", "<Code>ExpiredToken</Code>");
-        String report = DownloadDiagnostics.report(context);
-        expect(report.contains("finalHost=CHANGED cacheAge=POSITIVE errorBody=READ responseType=XML"));
-        expect("HTML".equals(DownloadDiagnostics.classifyResponseType("text/html; charset=utf-8")));
-        expect("JSON".equals(DownloadDiagnostics.classifyResponseType("application/problem+json")));
-        expect("OTHER".equals(DownloadDiagnostics.classifyResponseType("private-secret")));
-        expect(report.contains("previousProcess=UNKNOWN previousRequest=UNKNOWN previousFinal=UNKNOWN"));
-        recordResponse(request, firstTarget, 403, "0", "");
-        expect(lastDiagnostic().contains("previousProcess=SAME previousRequest=SAME previousFinal=SAME"));
-        expect(lastDiagnostic().contains("cacheAge=ZERO errorBody=NO_IMMEDIATE_BYTES"));
-        // Simulate a process restart without a live app: retain the comparison
-        // key and markers but replace only the synthetic previous process nonce.
-        String stateKey = "download_diagnostics_comparison";
-        String state = prefs.getString(stateKey, "");
-        expect(state.split(":", -1).length == 3);
-        prefs.edit().putString(stateKey, "previous-test-process" + state.substring(state.indexOf(':'))).commit();
-        recordResponse(request, "https://cdn.invalid/private?sig=new-secret", 200, null, null);
-        expect(lastDiagnostic().contains("previousProcess=CHANGED previousRequest=SAME previousFinal=CHANGED"));
-        expect(lastDiagnostic().contains("cacheAge=ABSENT"));
-        recordResponse("https://example.invalid/other", "https://example.invalid/other", 403, "bad", null);
-        expect(lastDiagnostic().contains("finalHost=SAME cacheAge=UNKNOWN errorBody=NO_STREAM"));
-        expect(lastDiagnostic().contains("previousProcess=SAME previousRequest=CHANGED previousFinal=CHANGED"));
-        report = DownloadDiagnostics.report(context);
-        expect(!report.contains("example.invalid") && !report.contains("cdn.invalid")
-            && !report.contains("secret") && !report.contains(state.split(":", -1)[1]));
-        DownloadDiagnostics.clear(context);
-        expect(!prefs.contains(stateKey) && !prefs.contains("download_diagnostics_comparison_secret"));
-        recordResponse(request, firstTarget, 403, null, null);
-        expect(lastDiagnostic().contains("previousProcess=UNKNOWN previousRequest=UNKNOWN previousFinal=UNKNOWN"));
-    }
-
-    private String lastDiagnostic() {
-        String report = DownloadDiagnostics.report(context);
-        return report.substring(report.lastIndexOf('\n') + 1);
-    }
-
-    private void recordResponse(String request, String target, int status, String age, String body)
-        throws Exception {
-        HttpURLConnection response = new HttpURLConnection(new URL(target)) {
-            @Override public void connect() {}
-            @Override public void disconnect() {}
-            @Override public boolean usingProxy() { return false; }
-            @Override public String getHeaderField(String name) {
-                if ("Age".equals(name)) return age;
-                if ("Content-Type".equals(name)) return body == null ? null : "application/xml";
-                return null;
-            }
-            @Override public InputStream getErrorStream() {
-                return body == null ? null : new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
-            }
-        };
-        DownloadDiagnostics trace = new DownloadDiagnostics(DownloadDiagnostics.Source.POST, false, true);
-        trace.stage(DownloadDiagnostics.Stage.HTTP_RESPONSE);
-        trace.httpStatus(status);
-        trace.inspectHttpResponse(response, request, status);
-        trace.record(context, status == 200);
     }
 
     private int id(String name) {

@@ -12,25 +12,16 @@ import java.net.MalformedURLException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.net.URI;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.util.Locale;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import javax.net.ssl.SSLException;
 
 /** Bounded, local-only download outcomes. Never include exception messages or media identifiers. */
 final class DownloadDiagnostics {
     private static final String KEY = "download_diagnostics";
     private static final int MAX_ENTRIES = 20;
-    private static final String COMPARISON_KEY = KEY + "_comparison";
-    private static final String COMPARISON_SECRET = KEY + "_comparison_secret";
-    private static final String PROCESS = UUID.randomUUID().toString();
 
     enum Source { POST, PROFILE }
 
@@ -55,7 +46,7 @@ final class DownloadDiagnostics {
         this.organizeByUsername = organizeByUsername;
     }
 
-    // Only fixed, non-identifying labels are retained here. Never keep the URLs or error body.
+    // Only fixed, non-identifying labels are retained. Never keep the URLs or error body.
     static final class UrlFacts {
         final String normalization;
         final String query;
@@ -99,13 +90,6 @@ final class DownloadDiagnostics {
     private String finalUrl = "UNKNOWN";
     private String serverError = "UNKNOWN";
     private String authChallenge = "UNKNOWN";
-    private String finalHost = "UNKNOWN";
-    private String cacheAge = "UNKNOWN";
-    private String errorBody = "UNKNOWN";
-    private String responseType = "UNKNOWN";
-    // Transient only: used for local equality checks when recording this attempt.
-    private String requestedForComparison;
-    private String finalForComparison;
 
     void urlFacts(UrlFacts facts) {
         if (facts != null) urlFacts = facts;
@@ -114,13 +98,7 @@ final class DownloadDiagnostics {
     void inspectHttpResponse(HttpURLConnection connection, String requestedUrl, int status) {
         try {
             // This only detects a changed final URL, not redirects back to the same URL.
-            requestedForComparison = requestedUrl;
-            finalForComparison = connection.getURL().toString();
-            finalUrl = requestedUrl.equals(finalForComparison) ? "SAME" : "CHANGED";
-            finalHost = new URL(requestedUrl).getHost().equalsIgnoreCase(connection.getURL().getHost())
-                ? "SAME" : "CHANGED";
-            cacheAge = classifyAge(connection.getHeaderField("Age"));
-            responseType = classifyResponseType(connection.getHeaderField("Content-Type"));
+            finalUrl = requestedUrl.equals(connection.getURL().toString()) ? "SAME" : "CHANGED";
             if (status != 401 && status != 403) return;
             authChallenge = connection.getHeaderField("WWW-Authenticate") == null ? "NO" : "YES";
             serverError = classifyCode(connection.getHeaderField("x-amz-error-code"));
@@ -131,7 +109,6 @@ final class DownloadDiagnostics {
                 // Read only immediately available bytes from the existing error response.
                 // Do not wait for a body, retry the request, or store any raw response.
                 InputStream input = connection.getErrorStream();
-                errorBody = input == null ? "NO_STREAM" : "NO_IMMEDIATE_BYTES";
                 if (input != null) {
                     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                     byte[] chunk = new byte[512];
@@ -143,84 +120,11 @@ final class DownloadDiagnostics {
                         if (count <= 0) break;
                         bytes.write(chunk, 0, count);
                     }
-                    if (bytes.size() > 0) errorBody = "READ";
                     serverError = classifyBody(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
                 }
-            } else {
-                errorBody = "HEADER_CODE";
             }
         } catch (IOException | RuntimeException ignored) {
             // Best effort only; diagnostics must not change the transfer result.
-        }
-    }
-
-    static String classifyResponseType(String type) {
-        if (type == null) return "ABSENT";
-        String mime = type.split(";", 2)[0].trim().toLowerCase(Locale.US);
-        if ("text/html".equals(mime)) return "HTML";
-        if ("application/json".equals(mime) || mime.endsWith("+json")) return "JSON";
-        if ("text/xml".equals(mime) || "application/xml".equals(mime) || mime.endsWith("+xml")) return "XML";
-        if (mime.startsWith("image/")) return "IMAGE";
-        if (mime.startsWith("video/")) return "VIDEO";
-        if ("text/plain".equals(mime)) return "TEXT";
-        return "OTHER";
-    }
-
-    static String classifyAge(String age) {
-        if (age == null) return "ABSENT";
-        try {
-            long seconds = Long.parseLong(age.trim());
-            return seconds < 0 ? "UNKNOWN" : seconds == 0 ? "ZERO" : "POSITIVE";
-        } catch (NumberFormatException ignored) {
-            return "UNKNOWN";
-        }
-    }
-
-    // Persist only the most recent keyed equality markers, never URLs. The random
-    // local key, markers and process nonce are not exported and are deleted on clear.
-    private static String fingerprint(String secret, String url) throws GeneralSecurityException {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] digest = mac.doFinal(url.getBytes(StandardCharsets.UTF_8));
-        StringBuilder hex = new StringBuilder(digest.length * 2);
-        for (byte value : digest) {
-            hex.append(Character.forDigit((value & 0xff) >>> 4, 16));
-            hex.append(Character.forDigit(value & 0xf, 16));
-        }
-        return hex.toString();
-    }
-
-    static String comparePrevious(String previous, String current) {
-        return previous == null || previous.isEmpty() || current == null || current.isEmpty()
-            ? "UNKNOWN" : previous.equals(current) ? "SAME" : "CHANGED";
-    }
-
-    private static String comparison(SharedPreferences prefs, SharedPreferences.Editor editor,
-                                     String requested, String resolved) {
-        String unknown = " previousProcess=UNKNOWN previousRequest=UNKNOWN previousFinal=UNKNOWN";
-        if (requested == null || resolved == null) {
-            editor.remove(COMPARISON_KEY);
-            return unknown;
-        }
-        try {
-            String secret = prefs.getString(COMPARISON_SECRET, "");
-            String previous = prefs.getString(COMPARISON_KEY, "");
-            if (secret.isEmpty()) {
-                secret = UUID.randomUUID().toString() + UUID.randomUUID();
-                editor.putString(COMPARISON_SECRET, secret);
-                previous = "";
-            }
-            String request = fingerprint(secret, requested);
-            String target = fingerprint(secret, resolved);
-            String[] parts = previous.split(":", -1);
-            editor.putString(COMPARISON_KEY, PROCESS + ":" + request + ":" + target);
-            if (parts.length != 3) return unknown;
-            return " previousProcess=" + comparePrevious(parts[0], PROCESS)
-                + " previousRequest=" + comparePrevious(parts[1], request)
-                + " previousFinal=" + comparePrevious(parts[2], target);
-        } catch (GeneralSecurityException | RuntimeException ignored) {
-            editor.remove(COMPARISON_KEY);
-            return unknown;
         }
     }
 
@@ -319,20 +223,15 @@ final class DownloadDiagnostics {
             + " normalization=" + urlFacts.normalization + " query=" + urlFacts.query
             + " finalUrl=" + finalUrl + " serverError=" + serverError
             + " authChallenge=" + authChallenge
-            + " finalHost=" + finalHost + " cacheAge=" + cacheAge + " errorBody=" + errorBody
-            + " responseType=" + responseType
             + " bytes=" + bytes + " elapsedMs=" + ((System.nanoTime() - started) / 1000000L);
         try {
-            append(context, line, requestedForComparison, finalForComparison);
+            append(context, line);
         } catch (RuntimeException ignored) {
             // Diagnostics must never interrupt a download.
-        } finally {
-            requestedForComparison = null;
-            finalForComparison = null;
         }
     }
 
-    private static synchronized void append(Context context, String line, String requested, String resolved) {
+    private static synchronized void append(Context context, String line) {
         SharedPreferences prefs = PatchSettings.preferences(context);
         String history = prefs.getString(KEY, "");
         String[] lines = history.isEmpty() ? new String[0] : history.split("\\n");
@@ -340,9 +239,8 @@ final class DownloadDiagnostics {
         for (int i = Math.max(0, lines.length - MAX_ENTRIES + 1); i < lines.length; i++) {
             bounded.append(lines[i]).append('\n');
         }
-        SharedPreferences.Editor editor = prefs.edit();
-        bounded.append(line).append(comparison(prefs, editor, requested, resolved));
-        editor.putString(KEY, bounded.toString()).apply();
+        bounded.append(line);
+        prefs.edit().putString(KEY, bounded.toString()).apply();
     }
 
     static synchronized String report(Context context) {
@@ -352,7 +250,6 @@ final class DownloadDiagnostics {
     }
 
     static synchronized void clear(Context context) {
-        PatchSettings.preferences(context).edit().remove(KEY).remove(COMPARISON_KEY)
-            .remove(COMPARISON_SECRET).apply();
+        PatchSettings.preferences(context).edit().remove(KEY).apply();
     }
 }
