@@ -23,7 +23,7 @@ import java.util.Map;
 public final class FixtureProbe extends Instrumentation {
     private static final String PREFIX = "com.rov3r.extension.vsco.";
     private static final String[] KEYS = {
-        "download_tools", "copy_link_button", "share_link_button", "profile_photo_viewer",
+        "download_tools", "copy_link_button", "share_link_button", "profile_photo_viewer", "recent_profiles",
         "hide_action_favorite", "hide_action_repost", "hide_action_message",
         "hide_profile_follow", "hide_profile_message", "hide_member_badge",
         "hide_suggested_users", "hide_membership_promotions", "hide_promotional_cards",
@@ -166,6 +166,7 @@ public final class FixtureProbe extends Instrumentation {
             case "copy_link_button": link(true); break;
             case "share_link_button": link(false); break;
             case "profile_photo_viewer": profile(); break;
+            case "recent_profiles": recentProfiles(); break;
             case "hide_action_favorite": visibility(key, "detail_view_favorite_button"); break;
             case "hide_action_repost": visibility(key, "detail_view_republish_button"); break;
             case "hide_action_message": visibility(key, "detail_view_forward_button"); break;
@@ -189,6 +190,53 @@ public final class FixtureProbe extends Instrumentation {
             case "block_usage_analytics": analytics("firebase_key"); break;
             case "block_marketing_attribution": analytics("appsflyer_key"); break;
             default: throw new AssertionError();
+        }
+    }
+
+    private void recentProfiles() throws Exception {
+        Class<?> history = load("RecentProfileHistory");
+        Class<?> entry = load("RecentProfileHistory$Entry");
+        Class<?>[] recordSignature = {Context.class, String.class, String.class, String.class,
+            String.class, byte[].class};
+        Class<?>[] ownerSignature = {Context.class, String.class};
+        Class<?>[] removeSignature = {Context.class, String.class, String.class};
+        String first = "fixture-recent-a";
+        String second = "fixture-recent-b";
+        java.lang.reflect.Field idField = entry.getDeclaredField("id");
+        idField.setAccessible(true);
+        call(history, "clear", ownerSignature, context, first);
+        call(history, "clear", ownerSignature, context, second);
+        try {
+            for (int i = 1; i <= 21; i++) {
+                call(history, "record", recordSignature, context, first, String.valueOf(i),
+                    "fixture-" + i, "", null);
+            }
+            java.util.List<?> rows = (java.util.List<?>) call(history, "read", ownerSignature, context, first);
+            expect(rows.size() == 20);
+            expect("21".equals(idField.get(rows.get(0))));
+            expect("2".equals(idField.get(rows.get(19))));
+            call(history, "record", recordSignature, context, first, "5", "fixture-5", "", null);
+            rows = (java.util.List<?>) call(history, "read", ownerSignature, context, first);
+            expect(rows.size() == 20 && "5".equals(idField.get(rows.get(0))));
+            expect(((java.util.List<?>) call(history, "read", ownerSignature, context, second)).isEmpty());
+            call(history, "remove", removeSignature, context, first, "5");
+            expect(((java.util.List<?>) call(history, "read", ownerSignature, context, first)).size() == 19);
+            call(history, "clear", ownerSignature, context, first);
+            expect(((java.util.List<?>) call(history, "read", ownerSignature, context, first)).isEmpty());
+            toggle("recent_profiles", false);
+            expect(!enabled("recent_profiles"));
+            toggle("recent_profiles", true);
+            expect(enabled("recent_profiles"));
+            if (!synthetic) {
+                expect(Class.forName("com.vsco.cam.search.SearchFragment", false, context.getClassLoader())
+                    .getDeclaredField("s").getType() == View.class);
+                expect(id("layout", "search_user_row") != 0);
+                expect(id("id", "search_layout") != 0);
+                expect(id("id", "user_row_image") != 0);
+            }
+        } finally {
+            call(history, "clear", ownerSignature, context, first);
+            call(history, "clear", ownerSignature, context, second);
         }
     }
 
