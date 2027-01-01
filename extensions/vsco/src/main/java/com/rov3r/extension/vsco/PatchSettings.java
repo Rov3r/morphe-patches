@@ -52,6 +52,7 @@ public final class PatchSettings {
     static final String HIDE_SUGGESTED_USERS = "hide_suggested_users";
     static final String HIDE_MEMBERSHIP_PROMOTIONS = "hide_membership_promotions";
     static final String HIDE_PROMOTIONAL_CARDS = "hide_promotional_cards";
+    static final String FORCE_FULL_RESOLUTION = "force_full_resolution";
     static final String DISABLE_VIDEO_AUTOPLAY = "disable_video_autoplay";
     static final String ALWAYS_UNMUTE_VIDEO = "always_unmute_video";
     static final String BLOCK_USAGE_ANALYTICS = "block_usage_analytics";
@@ -64,7 +65,7 @@ public final class PatchSettings {
         HIDE_ACTION_FAVORITE, HIDE_ACTION_REPOST, HIDE_ACTION_MESSAGE,
         HIDE_PROFILE_FOLLOW, HIDE_PROFILE_MESSAGE, HIDE_MEMBER_BADGE,
         HIDE_SUGGESTED_USERS, HIDE_MEMBERSHIP_PROMOTIONS, HIDE_PROMOTIONAL_CARDS,
-        DISABLE_VIDEO_AUTOPLAY, ALWAYS_UNMUTE_VIDEO, BLOCK_USAGE_ANALYTICS,
+        FORCE_FULL_RESOLUTION, DISABLE_VIDEO_AUTOPLAY, ALWAYS_UNMUTE_VIDEO, BLOCK_USAGE_ANALYTICS,
         BLOCK_MARKETING_ATTRIBUTION
     );
 
@@ -325,7 +326,10 @@ public final class PatchSettings {
         addSwitch(content, prefs, "Hide membership promotions", HIDE_MEMBERSHIP_PROMOTIONS, false, null);
         addSwitch(content, prefs, "Hide promotional cards", HIDE_PROMOTIONAL_CARDS, false, null);
 
-        addFeatureSection(content, "Media controls", DISABLE_VIDEO_AUTOPLAY, ALWAYS_UNMUTE_VIDEO);
+        addFeatureSection(
+            content, "Media controls", FORCE_FULL_RESOLUTION, DISABLE_VIDEO_AUTOPLAY, ALWAYS_UNMUTE_VIDEO
+        );
+        addSwitch(content, prefs, "Force full-resolution photos", FORCE_FULL_RESOLUTION, false, null);
         addSwitch(
             content,
             prefs,
