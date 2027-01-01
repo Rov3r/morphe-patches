@@ -3,6 +3,7 @@
     <bool name="rov3r_vsco_feature_copy_link_button">true</bool>
     <bool name="rov3r_vsco_feature_share_link_button">true</bool>
     <bool name="rov3r_vsco_feature_profile_photo_viewer">true</bool>
+    <bool name="rov3r_vsco_feature_recent_profiles">true</bool>
     <bool name="rov3r_vsco_feature_hide_action_favorite">true</bool>
     <bool name="rov3r_vsco_feature_hide_action_repost">true</bool>
     <bool name="rov3r_vsco_feature_hide_action_message">true</bool>
