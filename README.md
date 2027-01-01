@@ -10,9 +10,9 @@ bundle.
 ## Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.1.0](https://github.com/Rov3r/morphe-patches/releases/tag/v0.1.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;18 patches total
+> **[v0.2.0-dev.1](https://github.com/Rov3r/morphe-patches/releases/tag/v0.2.0-dev.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;19 patches total
 <details open>
-<summary>📦 VSCO&nbsp;&nbsp;•&nbsp;&nbsp;18 patches</summary>
+<summary>📦 VSCO&nbsp;&nbsp;•&nbsp;&nbsp;19 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -39,6 +39,7 @@ bundle.
 | [Hide promotional cards](#hide-promotional-cards) | Hides editor, preset, recipe and studio promotional cards. |  |
 | [Hide suggested users](#hide-suggested-users) | Hides suggested-user carousels and follow suggestions. |  |
 | [Profile photo viewer](#profile-photo-viewer) | Long-press a profile photo to view it at full quality and optionally save it. |  |
+| [Recently viewed profiles](#recently-viewed-profiles) | Shows up to 20 locally remembered profiles opened from search, with quick reopening and history removal. |  |
 | [Share media link](#share-media-link) | Adds original-media sharing to the post menu and optionally the action row. |  |
 
 </details>

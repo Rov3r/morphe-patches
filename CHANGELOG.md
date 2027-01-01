@@ -1,3 +1,13 @@
+## [0.2.0-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.1.0...v0.2.0-dev.1) (2027-01-01)
+
+### ✨ New Features
+
+* **vsco:** add selectable recently viewed profiles patch ([9b927c7](https://github.com/Rov3r/morphe-patches/commit/9b927c79d86154567a77220cf6cfa14ab0cc071d))
+* **vsco:** expose recent profiles setting ([bb871fb](https://github.com/Rov3r/morphe-patches/commit/bb871fb0909a79614224d6c5a463b296c4949a39))
+* **vsco:** fingerprint search lifecycle and profile taps ([5496781](https://github.com/Rov3r/morphe-patches/commit/54967815de93790564b61e4daccae5a034cb0bc1))
+* **vsco:** persist account-scoped recent profile history ([b3ec8d2](https://github.com/Rov3r/morphe-patches/commit/b3ec8d295d753de13762ae176f582bb278329039))
+* **vsco:** render recent profiles in native search ([0289b9f](https://github.com/Rov3r/morphe-patches/commit/0289b9f8e254ecd4ccf2dcf48dd942b269966d9e))
+
 ## [0.1.0](https://github.com/Rov3r/morphe-patches/compare/v0.0.12...v0.1.0) (2027-01-01)
 
 ### 🐛 Bug Fixes
