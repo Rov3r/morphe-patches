@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T16:46:26",
-  "description": "## [0.0.12](https://github.com/Rov3r/morphe-patches/compare/v0.0.11...v0.0.12) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **ci:** install emulator host library and isolate AVD directory ([72ae8ec](https://github.com/Rov3r/morphe-patches/commit/72ae8ec01d3cd7e5c1ba80ee9382ac6fab6690a2))\n* **ci:** make patch health emulator startup reliable and diagnosable ([2c49892](https://github.com/Rov3r/morphe-patches/commit/2c4989260588ab89bb4f2fa808047a933fe4a513))\n* **ci:** preserve branch history during release backmerges ([0808e93](https://github.com/Rov3r/morphe-patches/commit/0808e9318fa44745cf99deb3fd200ed737317ea8))\n* **ci:** resolve patch-health Android SDK tools explicitly ([e9cce02](https://github.com/Rov3r/morphe-patches/commit/e9cce02cc28a7d712fcd84472cfe0fce3ce8dda2))",
-  "download_url": "https://github.com/Rov3r/morphe-patches/releases/download/v0.0.12/patches-0.0.12.mpp",
+  "created_at": "2027-01-01T02:22:45",
+  "description": "## [0.1.0-dev.7](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.6...v0.1.0-dev.7) (2027-01-01)\n\n### 🐛 Bug Fixes\n\n* **vsco:** load original profile photos through native cache ([32922e2](https://github.com/Rov3r/morphe-patches/commit/32922e2f33d54b0c03211978e79725a00fcc6d66))\n* **vsco:** save profile photos from source cache only ([41f9df9](https://github.com/Rov3r/morphe-patches/commit/41f9df974fb06f16346b191cb7f6e12826033940))\n* **vsco:** use native cache in full-resolution profile viewer ([2d2901d](https://github.com/Rov3r/morphe-patches/commit/2d2901db008d1127752d2aaab8ff4e6f36c1d524))",
+  "download_url": "https://github.com/Rov3r/morphe-patches/releases/download/v0.1.0-dev.7/patches-0.1.0-dev.7.mpp",
   "signature_download_url": "",
-  "version": "0.0.12"
+  "version": "0.1.0-dev.7"
 }
