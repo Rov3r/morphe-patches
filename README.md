@@ -10,7 +10,7 @@ bundle.
 ## Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.1.0-dev.4](https://github.com/Rov3r/morphe-patches/releases/tag/v0.1.0-dev.4)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;17 patches total
+> **[v0.1.0-dev.5](https://github.com/Rov3r/morphe-patches/releases/tag/v0.1.0-dev.5)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;17 patches total
 <details open>
 <summary>📦 VSCO&nbsp;&nbsp;•&nbsp;&nbsp;17 patches</summary>
 <br>

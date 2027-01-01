@@ -1,3 +1,9 @@
+## [0.1.0-dev.5](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.4...v0.1.0-dev.5) (2027-01-01)
+
+### ✨ New Features
+
+* **vsco:** classify bounded error responses and CDN hints ([d031384](https://github.com/Rov3r/morphe-patches/commit/d031384221af5187531ea1a11813fd813877979c))
+
 ## [0.1.0-dev.4](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.3...v0.1.0-dev.4) (2027-01-01)
 
 ### ✨ New Features
