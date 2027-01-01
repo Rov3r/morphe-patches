@@ -46,6 +46,7 @@ public final class PatchSettings {
     static final String HIDE_ACTION_REPOST = "hide_action_repost";
     static final String HIDE_ACTION_MESSAGE = "hide_action_message";
     static final String PROFILE_PHOTO_VIEWER = "profile_photo_viewer";
+    static final String RECENT_PROFILES = "recent_profiles";
     static final String HIDE_PROFILE_FOLLOW = "hide_profile_follow";
     static final String HIDE_PROFILE_MESSAGE = "hide_profile_message";
     static final String HIDE_MEMBER_BADGE = "hide_member_badge";
@@ -61,7 +62,7 @@ public final class PatchSettings {
     static final String DEFAULT_FILE_NAME_TEMPLATE = "vsco_{id}";
 
     private static final Set<String> FEATURE_KEYS = setOf(
-        DOWNLOAD_TOOLS, COPY_LINK_BUTTON, SHARE_LINK_BUTTON, PROFILE_PHOTO_VIEWER,
+        DOWNLOAD_TOOLS, COPY_LINK_BUTTON, SHARE_LINK_BUTTON, PROFILE_PHOTO_VIEWER, RECENT_PROFILES,
         HIDE_ACTION_FAVORITE, HIDE_ACTION_REPOST, HIDE_ACTION_MESSAGE,
         HIDE_PROFILE_FOLLOW, HIDE_PROFILE_MESSAGE, HIDE_MEMBER_BADGE,
         HIDE_SUGGESTED_USERS, HIDE_MEMBERSHIP_PROMOTIONS, HIDE_PROMOTIONAL_CARDS,
@@ -310,10 +311,11 @@ public final class PatchSettings {
         }
 
         addFeatureSection(
-            content, "Profile controls", PROFILE_PHOTO_VIEWER, HIDE_PROFILE_FOLLOW,
+            content, "Profile controls", PROFILE_PHOTO_VIEWER, RECENT_PROFILES, HIDE_PROFILE_FOLLOW,
             HIDE_PROFILE_MESSAGE, HIDE_MEMBER_BADGE
         );
         addSwitch(content, prefs, "Full-quality profile photo viewer", PROFILE_PHOTO_VIEWER, true, null);
+        addSwitch(content, prefs, "Recently viewed profiles", RECENT_PROFILES, true, null);
         addSwitch(content, prefs, "Hide Follow/Following button", HIDE_PROFILE_FOLLOW, false, null);
         addSwitch(content, prefs, "Hide Message button", HIDE_PROFILE_MESSAGE, false, null);
         addSwitch(content, prefs, "Hide membership badge", HIDE_MEMBER_BADGE, false, null);
