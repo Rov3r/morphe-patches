@@ -294,13 +294,111 @@ public final class FixtureProbe extends Instrumentation {
 
     private void profile() throws Exception {
         ProfileImage photo = new ProfileImage(context);
-        call(load("ProfilePhotoPatch"), "attachViewer",
-            new Class<?>[] {View.class, String.class, String.class}, photo,
+        Class<?> viewer = load("ProfilePhotoPatch");
+        Class<?>[] bind = {View.class, String.class, String.class};
+        call(viewer, "attachViewer", bind, photo,
             "https://example.invalid/profile.jpg", "synthetic");
         expect(photo.isLongClickable() && photo.listener != null);
         toggle("profile_photo_viewer", false);
         // Disabled must refuse the gesture; never invoke the enabled network path.
         expect(!photo.listener.onLongClick(photo));
+        Class<?>[] string = {String.class};
+        String url = "https://example.invalid/profile.jpg";
+        expect(url.equals(call(viewer, "stripSizeQuery", string, url + "?w=96x&c=1")));
+        expect((url + "?sig=a%2Fb").equals(call(viewer, "stripSizeQuery", string, url + "?sig=a%2Fb")));
+        expect((url + "?w=96x&c=1&sig=x").equals(
+            call(viewer, "stripSizeQuery", string, url + "?w=96x&c=1&sig=x")));
+        expect(".jpg".equals(call(viewer, "imageExtension", string, "image/jpeg")));
+        expect(".png".equals(call(viewer, "imageExtension", string, "image/png")));
+        expect(".webp".equals(call(viewer, "imageExtension", string, "image/webp")));
+        expect(call(viewer, "imageExtension", string, "text/html") == null);
+        toggle("profile_photo_viewer", true);
+        call(viewer, "attachViewer", bind, photo, "https://", "synthetic");
+        expect(!photo.listener.onLongClick(photo)); // invalid/recycled binding cannot open old photo
+
+        if (!synthetic) {
+            // Validate the exact native file-request interface on the installed 508 fixture.
+            ClassLoader loader = getTargetContext().getClassLoader();
+            Class<?> glide = Class.forName("com.vsco.cam.utility.imagecache.glide.GlideUtil", false, loader);
+            Class<?> manager = Class.forName("com.bumptech.glide.RequestManager", false, loader);
+            Class<?> request = Class.forName("com.bumptech.glide.DrawableTypeRequest", false, loader);
+            Class<?> future = Class.forName("com.bumptech.glide.request.RequestFutureTarget", false, loader);
+            expect(glide.getMethod("c", Context.class, boolean.class).getReturnType() == manager);
+            expect(manager.getMethod("i", String.class).getReturnType() == request);
+            expect(request.getMethod("r", int.class, int.class).getReturnType().isAssignableFrom(future));
+            expect(java.util.concurrent.Future.class.isAssignableFrom(future));
+            expect(Runnable.class.isAssignableFrom(future));
+            profileCacheHit(loader);
+        }
+    }
+
+    /** Seed only a disposable synthetic image in the installed app's actual Glide cache. */
+    private void profileCacheHit(ClassLoader loader) throws Exception {
+        Class<?> glide = Class.forName("com.bumptech.glide.Glide", false, loader);
+        Object instance = glide.getMethod("c", Context.class).invoke(null, context.getApplicationContext());
+        Object engine = readNativeField(instance, "b");
+        Object provider = readNativeField(engine, "g");
+        Method getDisk = provider.getClass().getDeclaredMethod("a");
+        getDisk.setAccessible(true);
+        Object disk = getDisk.invoke(provider);
+        Class<?> key = Class.forName("com.bumptech.glide.load.Key", false, loader);
+        Class<?> signature = Class.forName("com.bumptech.glide.signature.EmptySignature", false, loader);
+        java.lang.reflect.Field empty = signature.getDeclaredField("a");
+        empty.setAccessible(true);
+        Class<?> original = Class.forName("com.bumptech.glide.load.engine.OriginalKey", false, loader);
+        java.lang.reflect.Constructor<?> constructor = original.getDeclaredConstructor(String.class, key);
+        constructor.setAccessible(true);
+        String url = "https://example.invalid/" + java.util.UUID.randomUUID() + ".png";
+        Object cacheKey = constructor.newInstance(url, empty.get(null));
+        Class<?> diskCache = Class.forName("com.bumptech.glide.load.engine.cache.DiskCache", false, loader);
+        Class<?> writer = Class.forName("com.bumptech.glide.load.engine.cache.DiskCache$Writer", false, loader);
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(
+            2, 2, android.graphics.Bitmap.Config.ARGB_8888);
+        byte[] png;
+        try {
+            java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
+            expect(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, data));
+            png = data.toByteArray();
+        } finally {
+            bitmap.recycle();
+        }
+        Object proxy = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[] {writer},
+            (ignored, method, args) -> {
+                if (!"a".equals(method.getName())) throw new UnsupportedOperationException();
+                try (java.io.FileOutputStream stream = new java.io.FileOutputStream((java.io.File) args[0])) {
+                    stream.write(png);
+                    return true;
+                }
+            });
+        Class<?> cache = load("NativePhotoCache");
+        try {
+            diskCache.getMethod("a", key, writer).invoke(disk, cacheKey, proxy);
+            // Assert the source exists before invoking the viewer path, so this
+            // test cannot accidentally make a real network request.
+            Object file = diskCache.getMethod("b", key).invoke(disk, cacheKey);
+            expect(file instanceof java.io.File);
+            Class<?>[] lookup = {Context.class, String.class};
+            expect(file.equals(call(cache, "sourceFile", lookup, context, url)));
+            expect(file.equals(call(cache, "requestProfileSource", lookup, context, url)));
+            Class<?>[] open = {Context.class, String.class, String.class};
+            try (java.io.InputStream input = (java.io.InputStream) call(cache, "open", open,
+                    context, url, "image/png")) {
+                expect(input != null);
+                java.io.ByteArrayOutputStream copied = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[1024];
+                for (int count; (count = input.read(buffer)) != -1;) copied.write(buffer, 0, count);
+                expect(java.util.Arrays.equals(png, copied.toByteArray()));
+            }
+            expect(call(cache, "open", open, context, url, "image/jpeg") == null);
+        } finally {
+            diskCache.getMethod("c", key).invoke(disk, cacheKey);
+        }
+    }
+
+    private static Object readNativeField(Object target, String name) throws Exception {
+        java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(target);
     }
 
     private void visibility(String key, String... aliases) throws Exception {
