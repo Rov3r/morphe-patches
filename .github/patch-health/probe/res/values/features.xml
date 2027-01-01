@@ -12,6 +12,7 @@
     <bool name="rov3r_vsco_feature_hide_suggested_users">true</bool>
     <bool name="rov3r_vsco_feature_hide_membership_promotions">true</bool>
     <bool name="rov3r_vsco_feature_hide_promotional_cards">true</bool>
+    <bool name="rov3r_vsco_feature_force_full_resolution">true</bool>
     <bool name="rov3r_vsco_feature_disable_video_autoplay">true</bool>
     <bool name="rov3r_vsco_feature_always_unmute_video">true</bool>
     <bool name="rov3r_vsco_feature_block_usage_analytics">true</bool>
