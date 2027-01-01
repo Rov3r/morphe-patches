@@ -48,13 +48,13 @@ bundle.
 ## VSCO — supported app version
 
 The development bundle currently supports **VSCO 508** (Android package
-`com.vsco.cam`). All 18 selectable VSCO patches target this version. Use an APK
+`com.vsco.cam`). All 19 selectable VSCO patches target this version. Use an APK
 matching version 508; other versions are not currently declared compatible.
 The development bundle version and supported VSCO app version are separate.
 
 ## VSCO feature controls
 
-Select each patch independently in Morphe when applying the bundle. Four patches
+Select each patch independently in Morphe when applying the bundle. Five patches
 are selected by default; the other fourteen are opt-in. The selections below are
 installer defaults, not a list of settings currently enabled on your device.
 
@@ -93,6 +93,17 @@ original source is cached and saves its original encoded format without another
 network request. The preview decode is limited to 4096 pixels on its longest
 edge for memory safety; the saved source is not resized. If the cache entry is
 evicted, reopen the viewer before downloading.
+
+### Recently viewed profiles
+
+**Default selection: On.** The empty Search screen remembers up to 20 unique
+profiles opened from search results, newest first. Tap a remembered profile to
+reopen it via native navigation and move it to the top. Remove an entry with
+the X button or use Clear all. History survives restarts, is stored locally
+per signed-in account outside device backups, and does not store search terms,
+media URLs or credentials. Existing small avatar thumbnails are retained when
+available; maintaining history makes no extra media requests. Typing a search
+hides the section, and the Patch Settings toggle pauses recording and display.
 
 ### Force full-resolution photos
 

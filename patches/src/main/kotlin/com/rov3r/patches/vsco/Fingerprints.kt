@@ -91,3 +91,27 @@ internal object FeedImageBindFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf("Ljava/lang/Object;", "I", "Landroidx/recyclerview/widget/RecyclerView\$ViewHolder;")
 )
+
+/** Only the Search tab's own result-row profile navigation listener, not Follow. */
+internal object SearchProfileClickFingerprint : Fingerprint(
+    definingClass = "Lcom/vsco/cam/search/profiles/SearchProfilesItemAdapterDelegate\$1;",
+    name = "onClick",
+    returnType = "V",
+    parameters = listOf("Landroid/view/View;")
+)
+
+internal object SearchCreateFingerprint : Fingerprint(
+    definingClass = "Lcom/vsco/cam/search/SearchFragment;",
+    name = "onCreateView",
+    returnType = "Landroid/view/View;",
+    parameters = listOf("Landroid/view/LayoutInflater;", "Landroid/view/ViewGroup;", "Landroid/os/Bundle;"),
+    strings = listOf("key_should_transition")
+)
+
+internal object SearchActivateFingerprint : Fingerprint(
+    definingClass = "Lcom/vsco/cam/search/SearchFragment;",
+    name = "M",
+    returnType = "V",
+    parameters = emptyList(),
+    strings = listOf("key_find_my_friends_settings")
+)
