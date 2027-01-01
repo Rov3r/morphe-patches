@@ -1,3 +1,14 @@
+## [0.1.0-dev.6](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.5...v0.1.0-dev.6) (2027-01-01)
+
+### ✨ New Features
+
+* **vsco:** add cache-only native photo source lookup ([2bc39c7](https://github.com/Rov3r/morphe-patches/commit/2bc39c76a778b26816d499e657d6f7613a372391))
+* **vsco:** add scoped full-resolution photo patch ([2180102](https://github.com/Rov3r/morphe-patches/commit/218010220d9b98b02794b39d038281d19933e62e))
+* **vsco:** distinguish source-cache outcomes in diagnostics ([3b20349](https://github.com/Rov3r/morphe-patches/commit/3b20349d7badf6d948bc9ab1c6af5d4e04c94c75))
+* **vsco:** expose full-resolution photo preference ([0293ca9](https://github.com/Rov3r/morphe-patches/commit/0293ca98d1826716d33b2f48ddfe41b528de4ac1))
+* **vsco:** fingerprint the verified 508 feed image binding ([3cf73ce](https://github.com/Rov3r/morphe-patches/commit/3cf73cea6e2b7bc32b2b4a53ea059138b337e6a7))
+* **vsco:** prefer cached source bytes for post downloads ([2e1e7c6](https://github.com/Rov3r/morphe-patches/commit/2e1e7c645e58d630255116d46d6e46af6a435d2c))
+
 ## [0.1.0-dev.5](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.4...v0.1.0-dev.5) (2027-01-01)
 
 ### ✨ New Features

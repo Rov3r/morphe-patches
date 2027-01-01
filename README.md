@@ -10,9 +10,9 @@ bundle.
 ## Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.1.0-dev.5](https://github.com/Rov3r/morphe-patches/releases/tag/v0.1.0-dev.5)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;17 patches total
+> **[v0.1.0-dev.6](https://github.com/Rov3r/morphe-patches/releases/tag/v0.1.0-dev.6)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;18 patches total
 <details open>
-<summary>📦 VSCO&nbsp;&nbsp;•&nbsp;&nbsp;17 patches</summary>
+<summary>📦 VSCO&nbsp;&nbsp;•&nbsp;&nbsp;18 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -27,7 +27,8 @@ bundle.
 | [Block usage analytics](#block-usage-analytics) | Disables selected usage analytics integrations. |  |
 | [Copy media link](#copy-media-link) | Adds a tracking-clean direct-media link to the post menu and optionally the action row. |  |
 | [Disable video autoplay](#disable-video-autoplay) | Disables automatic video playback. |  |
-| [Download posts](#download-posts) | Adds original-quality photo and video downloads with configurable filenames and a remembered folder. |  |
+| [Download posts](#download-posts) | Saves cached post photos when available, with direct photo and video download fallback and configurable filenames. |  |
+| [Force full-resolution photos](#force-full-resolution-photos) | Requests the original photo URL in the home feed and opened posts, without changing profile thumbnails. |  |
 | [Hide Favorite action](#hide-favorite-action) | Hides the native Favorite action on post detail screens. |  |
 | [Hide Message action](#hide-message-action) | Hides the native Message action on post detail screens. |  |
 | [Hide Repost action](#hide-repost-action) | Hides the native Repost action on post detail screens. |  |

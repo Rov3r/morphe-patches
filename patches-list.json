@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.1.0-dev.5",
+  "version": "0.1.0-dev.6",
   "patches": [
     {
       "name": "Always unmute videos",
@@ -154,12 +154,43 @@
     },
     {
       "name": "Download posts",
-      "description": "Adds original-quality photo and video downloads with configurable filenames and a remembered folder.",
+      "description": "Saves cached post photos when available, with direct photo and video download fallback and configurable filenames.",
       "default": true,
       "category": null,
       "dependencies": [
         "BytecodePatch",
         "ResourcePatch",
+        "BytecodePatch",
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.vsco.cam",
+          "name": "VSCO",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "508",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Force full-resolution photos",
+      "description": "Requests the original photo URL in the home feed and opened posts, without changing profile thumbnails.",
+      "default": false,
+      "category": null,
+      "dependencies": [
+        "BytecodePatch",
         "ResourcePatch"
       ],
       "compatiblePackages": [
