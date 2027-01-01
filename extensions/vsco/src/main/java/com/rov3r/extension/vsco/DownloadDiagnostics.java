@@ -42,7 +42,7 @@ final class DownloadDiagnostics {
     enum Source { POST, PROFILE }
 
     enum Stage {
-        DESTINATION, USER_FOLDER, HTTP_RESPONSE, HLS_DOWNLOAD, HLS_PLAYLIST_HTTP,
+        DESTINATION, USER_FOLDER, NATIVE_CACHE, HTTP_RESPONSE, HLS_DOWNLOAD, HLS_PLAYLIST_HTTP,
         HLS_SEGMENT_HTTP, CREATE_DOCUMENT, OPEN_INPUT, OPEN_OUTPUT, READ_MEDIA,
         WRITE_DOCUMENT, CLOSE_DOCUMENT, EMPTY_MEDIA
     }
@@ -53,6 +53,11 @@ final class DownloadDiagnostics {
     private final long started = System.nanoTime();
     private Stage stage = Stage.DESTINATION;
     private int httpStatus;
+    private String nativeCache = "NOT_ATTEMPTED";
+
+    void nativeCache(boolean hit) {
+        nativeCache = hit ? "HIT" : "MISS";
+    }
     private long bytes;
     private String error = "none";
 
@@ -461,6 +466,7 @@ final class DownloadDiagnostics {
             + " responseType=" + responseType
             + " cdnHint=" + cdnHint + " challengeHint=" + challengeHint
             + " cacheResult=" + cacheResult + " retryAfter=" + retryAfter
+            + " nativeCache=" + nativeCache
             + " bytes=" + bytes + " elapsedMs=" + ((System.nanoTime() - started) / 1000000L);
         try {
             append(context, line, requestedForComparison, finalForComparison);

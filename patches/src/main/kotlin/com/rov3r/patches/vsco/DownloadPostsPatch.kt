@@ -3,6 +3,11 @@ package com.rov3r.patches.vsco
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val EXTENSION_CLASS =
     "Lcom/rov3r/extension/vsco/DownloadPostsPatch;"
@@ -284,6 +289,60 @@ private val settingsPatch = bytecodePatch {
     }
 }
 
+private const val PHOTO_CACHE_CLASS = "Lcom/rov3r/extension/vsco/NativePhotoCache;"
+private const val VSCO_IMAGE_VIEW = "Lcom/vsco/cam/utility/views/imageviews/VscoImageView;"
+private const val BASE_MEDIA_MODEL = "Lco/vsco/vsn/response/models/media/BaseMediaModel;"
+
+/** Select only the primary source on detail and large feed cards; never the grid or preview. */
+private val nativePhotoLoadingPatch = bytecodePatch {
+    dependsOn(settingsPatch)
+
+    execute {
+        val detail = SetUpImageFingerprint.method
+        val detailInstructions = detail.implementation!!.instructions
+        val detailMatch = detailInstructions.withIndex().single { (_, instruction) ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            instruction.opcode == Opcode.INVOKE_VIRTUAL_RANGE &&
+                reference != null && reference.definingClass == VSCO_IMAGE_VIEW && reference.name == "f" &&
+                reference.parameterTypes.map { it.toString() } ==
+                    listOf("I", "I", "Ljava/lang/String;", "Ljava/lang/String;", BASE_MEDIA_MODEL) &&
+                reference.returnType == "V"
+        }
+        val range = detailMatch.value as RegisterRangeInstruction
+        check(range.registerCount == 6 && range.startRegister + 5 <= 15) {
+            "Unexpected VSCO 508 detail image registers"
+        }
+        val detailView = range.startRegister
+        val detailUrl = detailView + 3
+        val detailModel = detailView + 5
+        detail.addInstruction(
+            detailMatch.index,
+            "invoke-static { v$detailView, v$detailUrl, v$detailModel }, $PHOTO_CACHE_CLASS->selectDetailUrl(Landroid/view/View;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;"
+        )
+        detail.addInstruction(detailMatch.index + 1, "move-result-object v$detailUrl")
+
+        val feed = FeedImageBindFingerprint.method
+        val feedMatch = feed.implementation!!.instructions.withIndex().single { (_, instruction) ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            instruction.opcode == Opcode.INVOKE_VIRTUAL &&
+                reference != null && reference.definingClass == VSCO_IMAGE_VIEW && reference.name == "d" &&
+                reference.parameterTypes.map { it.toString() } ==
+                    listOf("I", "I", "Ljava/lang/String;", BASE_MEDIA_MODEL) &&
+                reference.returnType == "V"
+        }
+        val registers = feedMatch.value as FiveRegisterInstruction
+        check(registers.registerCount == 5) { "Unexpected VSCO 508 feed image registers" }
+        val feedView = registers.registerC
+        val feedUrl = registers.registerF
+        val feedModel = registers.registerG
+        feed.addInstruction(
+            feedMatch.index,
+            "invoke-static { v$feedView, v$feedUrl, v$feedModel }, $PHOTO_CACHE_CLASS->selectFeedUrl(Landroid/view/View;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;"
+        )
+        feed.addInstruction(feedMatch.index + 1, "move-result-object v$feedUrl")
+    }
+}
+
 private val mediaActionsPatch = bytecodePatch {
     dependsOn(settingsPatch, mediaIconResourcePatch)
 
@@ -360,11 +419,11 @@ private fun featureMarker(key: String) = resourcePatch {
 @Suppress("unused")
 val downloadPostsPatch = bytecodePatch(
     name = "Download posts",
-    description = "Adds original-quality photo and video downloads with configurable filenames and a remembered folder.",
+    description = "Saves cached post photos when available, with direct photo and video download fallback and configurable filenames.",
     default = true
 ) {
     compatibleWith(VSCO_COMPATIBILITY)
-    dependsOn(mediaActionsPatch, downloadLayoutPatch, featureMarker("download_tools"))
+    dependsOn(mediaActionsPatch, downloadLayoutPatch, nativePhotoLoadingPatch, featureMarker("download_tools"))
 }
 
 @Suppress("unused")
@@ -468,6 +527,16 @@ val hidePromotionalCardsPatch = preferencePatch(
     "Hides editor, preset, recipe and studio promotional cards.",
     "hide_promotional_cards"
 )
+
+@Suppress("unused")
+val forceFullResolutionPatch = bytecodePatch(
+    name = "Force full-resolution photos",
+    description = "Requests the original photo URL in the home feed and opened posts, without changing profile thumbnails.",
+    default = false
+) {
+    compatibleWith(VSCO_COMPATIBILITY)
+    dependsOn(nativePhotoLoadingPatch, featureMarker("force_full_resolution"))
+}
 
 @Suppress("unused")
 val disableVideoAutoplayPatch = preferencePatch(

@@ -857,7 +857,8 @@ public final class DownloadPostsPatch {
                 isVideo ? "video" : "image",
                 extension
             );
-            return new DownloadInfo(downloadUrl, username, fileName, mimeType, sourceUrl);
+            String cachedUrl = isVideo ? null : NativePhotoCache.boundUrl(context, model, downloadUrl);
+            return new DownloadInfo(downloadUrl, username, fileName, mimeType, sourceUrl, cachedUrl);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return null;
         }
@@ -907,6 +908,22 @@ public final class DownloadPostsPatch {
 
             if (HlsDownloader.isHls(info.url)) {
                 return saveHls(context, resolver, outputFolder, info, trace);
+            }
+
+            if (info.cachedUrl != null) {
+                trace.stage(DownloadDiagnostics.Stage.NATIVE_CACHE);
+                try (InputStream cached = NativePhotoCache.open(context, info.cachedUrl, info.mimeType)) {
+                    trace.nativeCache(cached != null);
+                    if (cached != null) {
+                        trace.stage(DownloadDiagnostics.Stage.CREATE_DOCUMENT);
+                        outputUri = DocumentsContract.createDocument(
+                            resolver, outputFolder, info.mimeType, info.fileName
+                        );
+                        if (outputUri == null) return false;
+                        saved = writeDocument(resolver, outputUri, cached, trace);
+                        return saved;
+                    }
+                }
             }
 
             trace.stage(DownloadDiagnostics.Stage.HTTP_RESPONSE);
@@ -1320,10 +1337,19 @@ public final class DownloadPostsPatch {
         private final String fileName;
         private final String mimeType;
         private final DownloadDiagnostics.UrlFacts urlFacts;
+        private final String cachedUrl;
 
         private DownloadInfo(
             String url, String username, String fileName, String mimeType, String originalUrl
         ) {
+            this(url, username, fileName, mimeType, originalUrl, null);
+        }
+
+        private DownloadInfo(
+            String url, String username, String fileName, String mimeType, String originalUrl,
+            String cachedUrl
+        ) {
+            this.cachedUrl = cachedUrl;
             this.url = url;
             this.username = username;
             this.fileName = fileName;

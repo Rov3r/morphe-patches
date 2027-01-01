@@ -27,7 +27,7 @@ public final class FixtureProbe extends Instrumentation {
         "hide_action_favorite", "hide_action_repost", "hide_action_message",
         "hide_profile_follow", "hide_profile_message", "hide_member_badge",
         "hide_suggested_users", "hide_membership_promotions", "hide_promotional_cards",
-        "disable_video_autoplay", "always_unmute_video", "block_usage_analytics",
+        "force_full_resolution", "disable_video_autoplay", "always_unmute_video", "block_usage_analytics",
         "block_marketing_attribution"
     };
 
@@ -183,6 +183,7 @@ public final class FixtureProbe extends Instrumentation {
                 "preset_promo_button", "preset_promo_description", "preset_promo_image_slider",
                 "recipes_manager_upsell_layout", "studio_upsell_background", "upsell_description", "upsell_icon",
                 "upsell_title"); break;
+            case "force_full_resolution": fullResolution(); break;
             case "disable_video_autoplay": autoplay(); break;
             case "always_unmute_video": unmute(); break;
             case "block_usage_analytics": analytics("firebase_key"); break;
@@ -378,6 +379,37 @@ public final class FixtureProbe extends Instrumentation {
         expect(!integrations.containsKey(key) && integrations.get("unrelated") == other);
         call(settings, "toggleIntegrations", signature, integrations, false, new String[] {key});
         expect(integrations.get(key) == selected && integrations.get("unrelated") == other);
+    }
+
+    /** Exercise the actual injected URL selector without contacting a media server. */
+    public static final class PhotoModel {
+        private final boolean dsco;
+
+        PhotoModel(boolean dsco) {
+            this.dsco = dsco;
+        }
+
+        public boolean isDsco() { return dsco; }
+        public String getResponsiveImageUrl() { return "//example.invalid/photo.jpg"; }
+    }
+
+    private void fullResolution() throws Exception {
+        Class<?> cache = load("NativePhotoCache");
+        Class<?>[] signature = {View.class, String.class, Object.class};
+        View view = new View(context);
+        String preview = "https://example.invalid/photo.jpg?w=320";
+        String original = "https://example.invalid/photo.jpg";
+        PhotoModel photo = new PhotoModel(false);
+        toggle("force_full_resolution", false);
+        expect(preview.equals(call(cache, "selectDetailUrl", signature, view, preview, photo)));
+        toggle("force_full_resolution", true);
+        expect(original.equals(call(cache, "selectDetailUrl", signature, view, preview, photo)));
+        expect(preview.equals(call(cache, "selectDetailUrl", signature, view, preview, new PhotoModel(true))));
+        // Search/non-home feed models must not be resized by the shared adapter hook.
+        expect(preview.equals(call(cache, "selectFeedUrl", signature, view, preview, photo)));
+        // An unattached/recycled view is not an authorized cache lookup candidate.
+        expect(call(cache, "boundUrl", new Class<?>[] {Context.class, Object.class, String.class},
+            context, photo, original) == null);
     }
 
     private void selection() throws Exception {
