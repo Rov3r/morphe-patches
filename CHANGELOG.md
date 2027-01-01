@@ -1,3 +1,11 @@
+## [0.1.0-dev.7](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.6...v0.1.0-dev.7) (2027-01-01)
+
+### 🐛 Bug Fixes
+
+* **vsco:** load original profile photos through native cache ([32922e2](https://github.com/Rov3r/morphe-patches/commit/32922e2f33d54b0c03211978e79725a00fcc6d66))
+* **vsco:** save profile photos from source cache only ([41f9df9](https://github.com/Rov3r/morphe-patches/commit/41f9df974fb06f16346b191cb7f6e12826033940))
+* **vsco:** use native cache in full-resolution profile viewer ([2d2901d](https://github.com/Rov3r/morphe-patches/commit/2d2901db008d1127752d2aaab8ff4e6f36c1d524))
+
 ## [0.1.0-dev.6](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.5...v0.1.0-dev.6) (2027-01-01)
 
 ### ✨ New Features
