@@ -18,6 +18,13 @@ import java.security.GeneralSecurityException;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.crypto.Mac;
@@ -89,6 +96,17 @@ final class DownloadDiagnostics {
     }
 
     private static final int MAX_ERROR_BYTES = 4096;
+    private static final long ERROR_READ_WAIT_MS = 750;
+    // One worker and one queued task at most. A socket read may ignore interruption;
+    // the failed-download owner disconnects it in its existing finally block.
+    private static final ThreadPoolExecutor ERROR_READER = new ThreadPoolExecutor(
+        0, 1, 15, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1), runnable -> {
+            Thread thread = new Thread(runnable, "VSCO-Download-Diagnostic");
+            thread.setDaemon(true);
+            return thread;
+        });
+    private static final Pattern HTML_TITLE = Pattern.compile(
+        "<title\\b[^>]*>\\s*([^<]{1,160})\\s*</title\\s*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern ERROR_CODE = Pattern.compile(
         "<Code>\\s*([A-Za-z_]{1,48})\\s*</Code>"
             + "|\"(?:code|error)\"\\s*:\\s*\"([A-Za-z_]{1,48})\"",
@@ -103,6 +121,10 @@ final class DownloadDiagnostics {
     private String cacheAge = "UNKNOWN";
     private String errorBody = "UNKNOWN";
     private String responseType = "UNKNOWN";
+    private String cdnHint = "UNKNOWN";
+    private String challengeHint = "UNKNOWN";
+    private String cacheResult = "UNKNOWN";
+    private String retryAfter = "UNKNOWN";
     // Transient only: used for local equality checks when recording this attempt.
     private String requestedForComparison;
     private String finalForComparison;
@@ -121,6 +143,12 @@ final class DownloadDiagnostics {
                 ? "SAME" : "CHANGED";
             cacheAge = classifyAge(connection.getHeaderField("Age"));
             responseType = classifyResponseType(connection.getHeaderField("Content-Type"));
+            cdnHint = classifyCdn(connection);
+            challengeHint = "challenge".equalsIgnoreCase(connection.getHeaderField("cf-mitigated"))
+                ? "EXPLICIT" : "NOT_INDICATED";
+            cacheResult = classifyCacheResult(connection.getHeaderField("CF-Cache-Status"),
+                connection.getHeaderField("X-Cache"));
+            retryAfter = connection.getHeaderField("Retry-After") == null ? "ABSENT" : "PRESENT";
             if (status != 401 && status != 403) return;
             authChallenge = connection.getHeaderField("WWW-Authenticate") == null ? "NO" : "YES";
             serverError = classifyCode(connection.getHeaderField("x-amz-error-code"));
@@ -128,29 +156,139 @@ final class DownloadDiagnostics {
                 serverError = classifyCode(connection.getHeaderField("x-ms-error-code"));
             }
             if ("UNKNOWN".equals(serverError)) {
-                // Read only immediately available bytes from the existing error response.
-                // Do not wait for a body, retry the request, or store any raw response.
-                InputStream input = connection.getErrorStream();
-                errorBody = input == null ? "NO_STREAM" : "NO_IMMEDIATE_BYTES";
-                if (input != null) {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    byte[] chunk = new byte[512];
-                    while (bytes.size() < MAX_ERROR_BYTES) {
-                        int available = input.available();
-                        if (available <= 0) break;
-                        int count = input.read(chunk, 0, Math.min(chunk.length,
-                            Math.min(available, MAX_ERROR_BYTES - bytes.size())));
-                        if (count <= 0) break;
-                        bytes.write(chunk, 0, count);
-                    }
-                    if (bytes.size() > 0) errorBody = "READ";
-                    serverError = classifyBody(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-                }
+                // The request already failed. Only inspect its existing error stream;
+                // never issue another request, change the socket policy, or export raw data.
+                BodyResult result = inspectErrorBody(connection, responseType);
+                errorBody = result.state;
+                serverError = result.category;
             } else {
                 errorBody = "HEADER_CODE";
             }
         } catch (IOException | RuntimeException ignored) {
             // Best effort only; diagnostics must not change the transfer result.
+        }
+    }
+
+    private static final class BodyResult {
+        final String state;
+        final String category;
+
+        BodyResult(String state, String category) {
+            this.state = state;
+            this.category = category;
+        }
+    }
+
+    private static BodyResult inspectErrorBody(HttpURLConnection connection, String type) {
+        Future<BodyResult> task;
+        try {
+            task = ERROR_READER.submit(() -> readErrorBody(connection, type));
+        } catch (RejectedExecutionException ignored) {
+            return new BodyResult("BUSY", "UNKNOWN");
+        }
+        try {
+            return task.get(ERROR_READ_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ignored) {
+            return new BodyResult("TIMEOUT", "UNKNOWN");
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+            return new BodyResult("INTERRUPTED", "UNKNOWN");
+        } catch (ExecutionException ignored) {
+            return new BodyResult("READ_ERROR", "UNKNOWN");
+        } finally {
+            if (!task.isDone()) {
+                task.cancel(true);
+                ERROR_READER.remove((Runnable) task);
+            }
+        }
+    }
+
+    private static BodyResult readErrorBody(HttpURLConnection connection, String type) throws IOException {
+        InputStream input = connection.getErrorStream();
+        if (input == null) return new BodyResult("NO_STREAM", "UNKNOWN");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] chunk = new byte[512];
+        while (bytes.size() < MAX_ERROR_BYTES && !Thread.currentThread().isInterrupted()) {
+            int count = input.read(chunk, 0, Math.min(chunk.length, MAX_ERROR_BYTES - bytes.size()));
+            if (count <= 0) break;
+            bytes.write(chunk, 0, count);
+            String body = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+            String category = "HTML".equals(type) ? classifyHtml(body) : classifyBody(body);
+            if (!"UNKNOWN".equals(category)) return new BodyResult("READ", category);
+        }
+        return new BodyResult(bytes.size() == 0 ? "EMPTY"
+            : bytes.size() == MAX_ERROR_BYTES ? "LIMIT" : "READ", "UNKNOWN");
+    }
+
+    // Only explicit, allowlisted title phrases, not arbitrary body text.
+    static String classifyHtml(String body) {
+        if (body == null) return "UNKNOWN";
+        Matcher title = HTML_TITLE.matcher(body);
+        if (!title.find()) return "UNKNOWN";
+        String value = title.group(1).trim().replaceAll("\\s+", " ").toLowerCase(Locale.US);
+        switch (value) {
+            case "access denied":
+            case "403 forbidden":
+            case "forbidden":
+            case "error 403 (forbidden)":
+                return "ACCESS_DENIED";
+            case "request blocked":
+            case "the request could not be satisfied":
+                return "REQUEST_BLOCKED";
+            case "just a moment...":
+            case "attention required! | cloudflare":
+                return "POSSIBLE_CHALLENGE";
+            case "too many requests":
+            case "429 too many requests":
+                return "RATE_LIMITED";
+            case "bad gateway":
+            case "502 bad gateway":
+            case "503 service unavailable":
+                return "GATEWAY_ERROR";
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    static String classifyCdn(HttpURLConnection connection) {
+        String server = connection.getHeaderField("Server");
+        boolean cloudflare = connection.getHeaderField("CF-Ray") != null
+            || "cloudflare".equalsIgnoreCase(server);
+        boolean cloudfront = connection.getHeaderField("X-Amz-Cf-Id") != null
+            || connection.getHeaderField("X-Amz-Cf-Pop") != null
+            || "cloudfront".equalsIgnoreCase(server);
+        boolean azure = connection.getHeaderField("X-Azure-Ref") != null;
+        boolean akamai = "AkamaiGHost".equalsIgnoreCase(server);
+        int count = (cloudflare ? 1 : 0) + (cloudfront ? 1 : 0) + (azure ? 1 : 0) + (akamai ? 1 : 0);
+        if (count > 1) return "MULTIPLE";
+        if (cloudflare) return "CLOUDFLARE_HINT";
+        if (cloudfront) return "CLOUDFRONT_HINT";
+        if (azure) return "AZURE_HINT";
+        if (akamai) return "AKAMAI_HINT";
+        return "NONE_RECOGNIZED";
+    }
+
+    static String classifyCacheResult(String cf, String generic) {
+        String value = cf != null ? cf : generic;
+        if (value == null) return "ABSENT";
+        switch (value.trim().toLowerCase(Locale.US)) {
+            case "hit":
+            case "hit from cloudfront":
+                return "HIT";
+            case "miss":
+            case "miss from cloudfront":
+                return "MISS";
+            case "error from cloudfront":
+                return "ERROR";
+            case "bypass":
+            case "dynamic":
+                return "BYPASS";
+            case "expired":
+            case "stale":
+            case "revalidated":
+                return "STALE_OR_REVALIDATED";
+            default:
+                return "OTHER";
         }
     }
 
@@ -321,6 +459,8 @@ final class DownloadDiagnostics {
             + " authChallenge=" + authChallenge
             + " finalHost=" + finalHost + " cacheAge=" + cacheAge + " errorBody=" + errorBody
             + " responseType=" + responseType
+            + " cdnHint=" + cdnHint + " challengeHint=" + challengeHint
+            + " cacheResult=" + cacheResult + " retryAfter=" + retryAfter
             + " bytes=" + bytes + " elapsedMs=" + ((System.nanoTime() - started) / 1000000L);
         try {
             append(context, line, requestedForComparison, finalForComparison);
