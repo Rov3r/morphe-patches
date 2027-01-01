@@ -1,3 +1,9 @@
+## [0.1.0-dev.4](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.3...v0.1.0-dev.4) (2027-01-01)
+
+### ✨ New Features
+
+* **vsco:** correlate repeat-download diagnostics ([fdc2320](https://github.com/Rov3r/morphe-patches/commit/fdc2320d0781f817899486911c6d623a7264e67b))
+
 ## [0.1.0-dev.3](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.2...v0.1.0-dev.3) (2027-01-01)
 
 ### 🐛 Bug Fixes
