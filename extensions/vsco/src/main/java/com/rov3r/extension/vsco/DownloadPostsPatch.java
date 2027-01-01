@@ -786,7 +786,7 @@ public final class DownloadPostsPatch {
         ) + extension;
     }
 
-    public static void saveExternalUrl(
+    static void saveCachedProfilePhoto(
         Context context,
         Uri destination,
         String url,
@@ -794,12 +794,14 @@ public final class DownloadPostsPatch {
         String fileName,
         String mimeType
     ) {
-        DownloadInfo info = new DownloadInfo(url, safeFilePart(username), fileName, mimeType, null);
+        DownloadInfo info = new DownloadInfo(
+            url, safeFilePart(username), fileName, mimeType, url, url, true
+        );
         Context appContext = context.getApplicationContext();
         showToast(appContext, "Downloading " + fileName);
         new Thread(() -> {
             boolean saved = downloadToFolder(appContext, destination, info, DownloadDiagnostics.Source.PROFILE);
-            showToast(appContext, saved ? "Saved " + fileName : "Couldn't download " + fileName);
+            showToast(appContext, saved ? "Saved " + fileName : "Couldn't download " + fileName + " — reopen profile photo");
         }, "Morphe-VSCO-External-Download").start();
     }
 
@@ -906,7 +908,7 @@ public final class DownloadPostsPatch {
                 }
             }
 
-            if (HlsDownloader.isHls(info.url)) {
+            if (!info.cacheOnly && HlsDownloader.isHls(info.url)) {
                 return saveHls(context, resolver, outputFolder, info, trace);
             }
 
@@ -925,6 +927,10 @@ public final class DownloadPostsPatch {
                     }
                 }
             }
+
+            // The profile viewer already fetched the original through VSCO. If
+            // its cache entry was evicted, never issue a second CDN request here.
+            if (info.cacheOnly) return false;
 
             trace.stage(DownloadDiagnostics.Stage.HTTP_RESPONSE);
             connection = (HttpURLConnection) new URL(info.url).openConnection();
@@ -1338,6 +1344,7 @@ public final class DownloadPostsPatch {
         private final String mimeType;
         private final DownloadDiagnostics.UrlFacts urlFacts;
         private final String cachedUrl;
+        private final boolean cacheOnly;
 
         private DownloadInfo(
             String url, String username, String fileName, String mimeType, String originalUrl
@@ -1349,6 +1356,14 @@ public final class DownloadPostsPatch {
             String url, String username, String fileName, String mimeType, String originalUrl,
             String cachedUrl
         ) {
+            this(url, username, fileName, mimeType, originalUrl, cachedUrl, false);
+        }
+
+        private DownloadInfo(
+            String url, String username, String fileName, String mimeType, String originalUrl,
+            String cachedUrl, boolean cacheOnly
+        ) {
+            this.cacheOnly = cacheOnly;
             this.cachedUrl = cachedUrl;
             this.url = url;
             this.username = username;

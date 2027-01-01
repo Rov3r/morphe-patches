@@ -91,9 +91,15 @@ refresh an already displayed post after changing the setting. Download posts
 tries to save the encoded source from VSCO's native image cache first: the
 original request when full-resolution mode is enabled, otherwise the native
 display request. If the source is unavailable or its format does not match
-the destination, the existing direct download path is used. Video, DSCO and
-profile photo saving are unchanged. Diagnostics include the local source-cache
-outcome (HIT, MISS or NOT_ATTEMPTED).
+the destination, the existing direct download path is used. Video and DSCO
+saving are unchanged. Diagnostics include the local source-cache outcome
+(HIT, MISS or NOT_ATTEMPTED).
+
+Long-press a profile picture with **Profile photo viewer** installed to request
+the original photo via VSCO's native image loader. The small profile avatar
+stays unchanged. Download becomes available after the original source is cached
+and saves its original encoded format, without another network request. If the
+cache entry is evicted, reopen the viewer before downloading.
 
 If a download fails after starting, open **Patch Settings → Copy download
 diagnostics** and paste the report into your bug report. The last 20 completed

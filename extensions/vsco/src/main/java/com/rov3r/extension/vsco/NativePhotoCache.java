@@ -2,6 +2,8 @@ package com.rov3r.extension.vsco;
 
 import android.content.Context;
 import android.graphics.BitmapFactory;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 
 import java.io.BufferedInputStream;
@@ -16,6 +18,10 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /** VSCO 508's displayed photo source, not a screenshot or a transformed bitmap. */
 @SuppressWarnings({"unused", "JavaReflectionMemberAccess"})
@@ -60,7 +66,7 @@ public final class NativePhotoCache {
         }
     }
 
-    private static boolean isHttps(String url) {
+    static boolean isHttps(String url) {
         if (url == null) return false;
         try {
             URI uri = URI.create(url);
@@ -109,24 +115,8 @@ public final class NativePhotoCache {
         if (!isHttps(url)) return null;
         FileInputStream input = null;
         try {
-            Class<?> glide = Class.forName("com.bumptech.glide.Glide");
-            Object instance = glide.getDeclaredMethod("c", Context.class).invoke(null, context);
-            Object engine = getField(instance, "b");
-            Object provider = getField(engine, "g");
-            Method getDisk = provider.getClass().getDeclaredMethod("a");
-            getDisk.setAccessible(true);
-            Object disk = getDisk.invoke(provider);
-            Class<?> key = Class.forName("com.bumptech.glide.load.Key");
-            Class<?> signature = Class.forName("com.bumptech.glide.signature.EmptySignature");
-            Field empty = signature.getDeclaredField("a");
-            empty.setAccessible(true);
-            Class<?> originalKey = Class.forName("com.bumptech.glide.load.engine.OriginalKey");
-            Constructor<?> constructor = originalKey.getDeclaredConstructor(String.class, key);
-            constructor.setAccessible(true);
-            Object sourceKey = constructor.newInstance(url, empty.get(null));
-            Class<?> diskCache = Class.forName("com.bumptech.glide.load.engine.cache.DiskCache");
-            File file = (File) diskCache.getMethod("b", key).invoke(disk, sourceKey);
-            if (file == null || !file.isFile() || file.length() == 0) return null;
+            File file = sourceFile(context, url);
+            if (file == null) return null;
             // Check encoded image type without allocating or re-encoding a bitmap.
             // The existing destination filename/MIME must still agree with the bytes.
             input = new FileInputStream(file);
@@ -149,6 +139,76 @@ public final class NativePhotoCache {
                 }
             }
             return null;
+        }
+    }
+
+    /** Exact encoded-source lookup shared by post downloads and the profile viewer. */
+    private static File sourceFile(Context context, String url) throws ReflectiveOperationException {
+        Class<?> glide = Class.forName("com.bumptech.glide.Glide");
+        Object instance = glide.getDeclaredMethod("c", Context.class).invoke(null, context);
+        Object engine = getField(instance, "b");
+        Object provider = getField(engine, "g");
+        Method getDisk = provider.getClass().getDeclaredMethod("a");
+        getDisk.setAccessible(true);
+        Object disk = getDisk.invoke(provider);
+        Class<?> key = Class.forName("com.bumptech.glide.load.Key");
+        Class<?> signature = Class.forName("com.bumptech.glide.signature.EmptySignature");
+        Field empty = signature.getDeclaredField("a");
+        empty.setAccessible(true);
+        Class<?> originalKey = Class.forName("com.bumptech.glide.load.engine.OriginalKey");
+        Constructor<?> constructor = originalKey.getDeclaredConstructor(String.class, key);
+        constructor.setAccessible(true);
+        Object sourceKey = constructor.newInstance(url, empty.get(null));
+        Class<?> diskCache = Class.forName("com.bumptech.glide.load.engine.cache.DiskCache");
+        File file = (File) diskCache.getMethod("b", key).invoke(disk, sourceKey);
+        return file != null && file.isFile() && file.length() > 0 ? file : null;
+    }
+
+    /**
+     * The profile header normally loads a small avatar. Only an explicit viewer
+     * gesture requests the unsized URL; use VSCO 508's native Glide downloadOnly
+     * path (GlideUtil.c, RequestManager.i, DrawableTypeRequest.r). Its source
+     * strategy writes the original bytes to the same disk cache used by open().
+     * Run on a worker and never retry via a separate HTTP client.
+     */
+    static File requestProfileSource(Context context, String url) {
+        if (!isHttps(url) || Thread.currentThread().isInterrupted()) return null;
+        Future<?> target = null;
+        try {
+            Context app = context.getApplicationContext();
+            File cached = sourceFile(app, url);
+            if (cached != null) return cached;
+            Class<?> util = Class.forName("com.vsco.cam.utility.imagecache.glide.GlideUtil");
+            Object manager = util.getMethod("c", Context.class, boolean.class).invoke(null, app, true);
+            Class<?> requestManager = Class.forName("com.bumptech.glide.RequestManager");
+            Object request = requestManager.getMethod("i", String.class).invoke(manager, url);
+            Class<?> typeRequest = Class.forName("com.bumptech.glide.DrawableTypeRequest");
+            // Glide Target.SIZE_ORIGINAL. The verified native method returns a File, not a bitmap.
+            target = (Future<?>) typeRequest.getMethod("r", int.class, int.class)
+                .invoke(request, Integer.MIN_VALUE, Integer.MIN_VALUE);
+            Object result = target.get(60, TimeUnit.SECONDS);
+            if (!(result instanceof File) || Thread.currentThread().isInterrupted()) return null;
+            // Verify the exact source key is now available for a cache-only Save.
+            return sourceFile(app, url);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (ReflectiveOperationException | ExecutionException | TimeoutException
+                 | RuntimeException | LinkageError ignored) {
+            return null;
+        } finally {
+            try {
+                if (target != null) {
+                    if (!target.isDone()) {
+                        target.cancel(true);
+                    } else if (target instanceof Runnable) {
+                        // In 508 RequestFutureTarget.run() clears its native request.
+                        new Handler(Looper.getMainLooper()).post((Runnable) target);
+                    }
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                // Cleanup must not crash the host if the native request is already gone.
+            }
         }
     }
 
