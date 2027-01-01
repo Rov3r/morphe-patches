@@ -233,11 +233,74 @@ public final class FixtureProbe extends Instrumentation {
                 expect(id("layout", "search_user_row") != 0);
                 expect(id("id", "search_layout") != 0);
                 expect(id("id", "user_row_image") != 0);
+                recentProfileNativeRow(entry);
             }
         } finally {
             call(history, "clear", ownerSignature, context, first);
             call(history, "clear", ownerSignature, context, second);
         }
+    }
+
+    /** Exercise the production row binder against the real VSCO 508 avatar wrapper. */
+    private void recentProfileNativeRow(Class<?> entry) throws Exception {
+        Class<?> patch = load("RecentProfilesPatch");
+        Class<?>[] signature = {View.class, entry};
+        java.lang.reflect.Constructor<?> constructor = entry.getDeclaredConstructor(
+            String.class, String.class, String.class, byte[].class);
+        constructor.setAccessible(true);
+        LinearLayout parent = new LinearLayout(context);
+        View row = android.view.LayoutInflater.from(context).inflate(
+            id("layout", "search_user_row"), parent, false);
+        View avatar = row.findViewById(id("id", "user_row_image"));
+        expect(avatar != null && !(avatar instanceof android.widget.ImageView));
+        expect("com.vsco.cam.utility.views.imageviews.VscoProfileImageView".equals(
+            avatar.getClass().getName()));
+        android.widget.ImageView image = (android.widget.ImageView) call(
+            patch, "avatarImage", new Class<?>[] {View.class}, avatar);
+        expect(image != null && image == avatar.getClass().getMethod("getImageView").invoke(avatar));
+
+        // An older history entry may have no thumbnail. The row must still bind.
+        Object without = constructor.newInstance("1", "fixture-user", "Fixture Name", null);
+        expect(Boolean.TRUE.equals(call(patch, "bindRow", signature, row, without)));
+        android.widget.TextView username = row.findViewById(id("id", "user_row_grid"));
+        android.widget.TextView name = row.findViewById(id("id", "user_row_name"));
+        expect("fixture-user".contentEquals(username.getText()));
+        expect("Fixture Name".contentEquals(name.getText()));
+
+        android.graphics.Bitmap sample = android.graphics.Bitmap.createBitmap(
+            8, 8, android.graphics.Bitmap.Config.ARGB_8888);
+        byte[] png;
+        try {
+            sample.eraseColor(0xff336699);
+            java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
+            expect(sample.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, data));
+            png = data.toByteArray();
+        } finally {
+            sample.recycle();
+        }
+        Object with = constructor.newInstance("1", "fixture-user", "Fixture Name", png);
+        expect(Boolean.TRUE.equals(call(patch, "bindRow", signature, row, with)));
+        expect(image.getDrawable() instanceof android.graphics.drawable.BitmapDrawable);
+        expect(((android.graphics.drawable.BitmapDrawable) image.getDrawable())
+            .getBitmap().getPixel(0, 0) == 0xff336699);
+
+        // Measure the native composite view so the production snapshot can draw its image child.
+        int width = View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY);
+        int height = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        row.measure(width, height);
+        row.layout(0, 0, row.getMeasuredWidth(), row.getMeasuredHeight());
+        android.graphics.Bitmap thumbnail = (android.graphics.Bitmap) call(
+            patch, "snapshot", new Class<?>[] {View.class}, avatar);
+        expect(thumbnail != null);
+        try {
+            expect(thumbnail.getWidth() == 72 && thumbnail.getHeight() == 72);
+        } finally {
+            thumbnail.recycle();
+        }
+
+        Object corrupt = constructor.newInstance("2", "fixture-other", "", new byte[] {1, 2, 3});
+        expect(Boolean.TRUE.equals(call(patch, "bindRow", signature, row, corrupt)));
+        expect("fixture-other".contentEquals(username.getText()) && name.getVisibility() == View.GONE);
     }
 
     /** Inspect the real compiled XML via resource IDs, not decoded proprietary files. */
