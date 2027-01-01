@@ -1,3 +1,9 @@
+## [0.1.0-dev.3](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.2...v0.1.0-dev.3) (2027-01-01)
+
+### 🐛 Bug Fixes
+
+* **vsco:** recognize structured authorization error codes ([dbbb29b](https://github.com/Rov3r/morphe-patches/commit/dbbb29bcc5b79139754a116319e1a6991945e6d7))
+
 ## [0.1.0-dev.2](https://github.com/Rov3r/morphe-patches/compare/v0.1.0-dev.1...v0.1.0-dev.2) (2026-12-31)
 
 ### 🐛 Bug Fixes
