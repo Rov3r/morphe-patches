@@ -1,3 +1,9 @@
+## [0.2.0-dev.2](https://github.com/Rov3r/morphe-patches/compare/v0.2.0-dev.1...v0.2.0-dev.2) (2027-01-01)
+
+### 🐛 Bug Fixes
+
+* **vsco:** render recent profiles with native avatar wrapper ([bccd5a1](https://github.com/Rov3r/morphe-patches/commit/bccd5a120915715d3558c0cdb8d10611cf6b7a99))
+
 ## [0.2.0-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.1.0...v0.2.0-dev.1) (2027-01-01)
 
 ### ✨ New Features

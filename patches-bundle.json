@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T22:26:29",
-  "description": "## [0.2.0-dev.1](https://github.com/Rov3r/morphe-patches/compare/v0.1.0...v0.2.0-dev.1) (2027-01-01)\n\n### ✨ New Features\n\n* **vsco:** add selectable recently viewed profiles patch ([9b927c7](https://github.com/Rov3r/morphe-patches/commit/9b927c79d86154567a77220cf6cfa14ab0cc071d))\n* **vsco:** expose recent profiles setting ([bb871fb](https://github.com/Rov3r/morphe-patches/commit/bb871fb0909a79614224d6c5a463b296c4949a39))\n* **vsco:** fingerprint search lifecycle and profile taps ([5496781](https://github.com/Rov3r/morphe-patches/commit/54967815de93790564b61e4daccae5a034cb0bc1))\n* **vsco:** persist account-scoped recent profile history ([b3ec8d2](https://github.com/Rov3r/morphe-patches/commit/b3ec8d295d753de13762ae176f582bb278329039))\n* **vsco:** render recent profiles in native search ([0289b9f](https://github.com/Rov3r/morphe-patches/commit/0289b9f8e254ecd4ccf2dcf48dd942b269966d9e))",
-  "download_url": "https://github.com/Rov3r/morphe-patches/releases/download/v0.2.0-dev.1/patches-0.2.0-dev.1.mpp",
+  "created_at": "2027-01-01T23:05:33",
+  "description": "## [0.2.0-dev.2](https://github.com/Rov3r/morphe-patches/compare/v0.2.0-dev.1...v0.2.0-dev.2) (2027-01-01)\n\n### 🐛 Bug Fixes\n\n* **vsco:** render recent profiles with native avatar wrapper ([bccd5a1](https://github.com/Rov3r/morphe-patches/commit/bccd5a120915715d3558c0cdb8d10611cf6b7a99))",
+  "download_url": "https://github.com/Rov3r/morphe-patches/releases/download/v0.2.0-dev.2/patches-0.2.0-dev.2.mpp",
   "signature_download_url": "",
-  "version": "0.2.0-dev.1"
+  "version": "0.2.0-dev.2"
 }
