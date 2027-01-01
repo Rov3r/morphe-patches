@@ -106,8 +106,21 @@ public final class RecentProfilesPatch {
         }
     }
 
-    private static Bitmap snapshot(View view) {
-        if (!(view instanceof ImageView) || ((ImageView) view).getDrawable() == null
+    /** VSCO 508's VscoProfileImageView is a FrameLayout containing an ImageView. */
+    private static ImageView avatarImage(View avatar) {
+        if (avatar instanceof ImageView) return (ImageView) avatar;
+        if (avatar == null) return null;
+        try {
+            Object image = call(avatar, "getImageView");
+            return image instanceof ImageView ? (ImageView) image : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private static Bitmap snapshot(View avatar) {
+        ImageView view = avatarImage(avatar);
+        if (view == null || view.getDrawable() == null
             || view.getWidth() <= 0 || view.getHeight() <= 0) return null;
         Bitmap bitmap = null;
         try {
@@ -120,6 +133,35 @@ public final class RecentProfilesPatch {
             if (bitmap != null) bitmap.recycle();
             return null;
         }
+    }
+
+    private static void restoreAvatar(View avatar, byte[] bytes) {
+        if (bytes == null || bytes.length == 0) return;
+        try {
+            ImageView image = avatarImage(avatar);
+            if (image == null) return;
+            Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (bitmap != null) image.setImageBitmap(bitmap);
+        } catch (RuntimeException | LinkageError ignored) {
+            // A missing or incompatible thumbnail must not hide the history row.
+        }
+    }
+
+    /** Bind the actual native row, independently of fragment or account state. */
+    private static boolean bindRow(View row, RecentProfileHistory.Entry entry) {
+        Context context = row.getContext();
+        View usernameView = row.findViewById(res(context, "id", "user_row_grid"));
+        View nameView = row.findViewById(res(context, "id", "user_row_name"));
+        View removeView = row.findViewById(res(context, "id", "follow"));
+        if (!(usernameView instanceof TextView) || !(nameView instanceof TextView)
+            || !(removeView instanceof TextView)) return false;
+        TextView username = (TextView) usernameView;
+        TextView name = (TextView) nameView;
+        username.setText(entry.username);
+        name.setText(entry.name);
+        name.setVisibility(entry.name.isEmpty() || entry.name.equals(entry.username) ? View.GONE : View.VISIBLE);
+        restoreAvatar(row.findViewById(res(context, "id", "user_row_image")), entry.avatar);
+        return true;
     }
 
     /** Call on search creation and when the native search fragment becomes active again. */
@@ -332,22 +374,13 @@ public final class RecentProfilesPatch {
                 if (layout == 0) { hide(); return; }
                 for (RecentProfileHistory.Entry entry : entries) {
                     View row = inflater.inflate(layout, rows, false);
-                    TextView username = row.findViewById(res(getContext(), "id", "user_row_grid"));
-                    TextView name = row.findViewById(res(getContext(), "id", "user_row_name"));
-                    ImageView avatar = row.findViewById(res(getContext(), "id", "user_row_image"));
-                    TextView remove = row.findViewById(res(getContext(), "id", "follow"));
-                    if (username == null || name == null || avatar == null || remove == null) {
+                    if (!bindRow(row, entry)) {
                         hide(); return;
                     }
-                    username.setText(entry.username);
-                    name.setText(entry.name);
-                    name.setVisibility(entry.name.isEmpty() || entry.name.equals(entry.username) ? GONE : VISIBLE);
+                    TextView username = row.findViewById(res(getContext(), "id", "user_row_grid"));
+                    TextView remove = row.findViewById(res(getContext(), "id", "follow"));
                     title.setTextColor(username.getCurrentTextColor());
                     clear.setTextColor(username.getCurrentTextColor());
-                    if (entry.avatar != null && entry.avatar.length > 0) {
-                        Bitmap bitmap = BitmapFactory.decodeByteArray(entry.avatar, 0, entry.avatar.length);
-                        if (bitmap != null) avatar.setImageBitmap(bitmap);
-                    }
                     remove.setText("×");
                     remove.setTextColor(username.getCurrentTextColor());
                     remove.setContentDescription("Remove " + entry.username + " from recently viewed profiles");
