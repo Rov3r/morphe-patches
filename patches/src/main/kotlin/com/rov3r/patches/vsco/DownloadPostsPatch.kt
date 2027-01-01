@@ -394,6 +394,39 @@ private val profileHooksPatch = bytecodePatch {
     }
 }
 
+private const val RECENT_PROFILES_CLASS = "Lcom/rov3r/extension/vsco/RecentProfilesPatch;"
+
+private val recentProfilesHooksPatch = bytecodePatch {
+    dependsOn(settingsPatch)
+    execute {
+        val click = SearchProfileClickFingerprint.method
+        // Confirm this is the profile navigation callback rather than Follow.
+        check(click.implementation!!.instructions.any { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            reference != null && reference.definingClass == "Lcom/vsco/cam/navigation/NavManager;" &&
+                reference.name == "b" &&
+                reference.parameterTypes.map { it.toString() } == listOf("Lcom/vsco/cam/intents/BaseVscoFragment;")
+        }) { "Could not verify the VSCO search result navigation hook" }
+        click.addInstruction(0,
+            "invoke-static/range { p1 .. p1 }, $RECENT_PROFILES_CLASS->onSearchResultClick(Landroid/view/View;)V")
+
+        val create = SearchCreateFingerprint.method
+        // The final binding lifecycle-owner invocation still has live p0.
+        // Immediately after it VSCO overwrites p0 with the returned root view.
+        val anchor = create.implementation!!.instructions.withIndex().single { (_, instruction) ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            reference != null && reference.definingClass == "Landroidx/databinding/ViewDataBinding;" &&
+                reference.name == "B" &&
+                reference.parameterTypes.map { it.toString() } == listOf("Landroidx/lifecycle/LifecycleOwner;")
+        }
+        create.addInstruction(anchor.index + 1,
+            "invoke-static/range { p0 .. p0 }, $RECENT_PROFILES_CLASS->attach(Ljava/lang/Object;)V")
+
+        SearchActivateFingerprint.method.addInstruction(0,
+            "invoke-static/range { p0 .. p0 }, $RECENT_PROFILES_CLASS->attach(Ljava/lang/Object;)V")
+    }
+}
+
 /** Each selected feature adds one bool to the decoded bool resource table. */
 private fun featureMarker(key: String) = resourcePatch {
     execute {
@@ -454,6 +487,16 @@ val profilePhotoViewerPatch = bytecodePatch(
 ) {
     compatibleWith(VSCO_COMPATIBILITY)
     dependsOn(profileHooksPatch, featureMarker("profile_photo_viewer"))
+}
+
+@Suppress("unused")
+val recentlyViewedProfilesPatch = bytecodePatch(
+    name = "Recently viewed profiles",
+    description = "Shows up to 20 locally remembered profiles opened from search, with quick reopening and history removal.",
+    default = true
+) {
+    compatibleWith(VSCO_COMPATIBILITY)
+    dependsOn(recentProfilesHooksPatch, featureMarker("recent_profiles"))
 }
 
 private fun preferencePatch(name: String, description: String, key: String) = bytecodePatch(
