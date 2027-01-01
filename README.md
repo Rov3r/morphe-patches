@@ -45,30 +45,18 @@ bundle.
 
 <!-- PATCHES_END -->
 
+## VSCO — supported app version
+
+The development bundle currently supports **VSCO 508** (Android package
+`com.vsco.cam`). All 18 selectable VSCO patches target this version. Use an APK
+matching version 508; other versions are not currently declared compatible.
+The development bundle version and supported VSCO app version are separate.
+
 ## VSCO feature controls
 
-Select the VSCO features independently in Morphe when applying the bundle:
-
-| Patch | Default selection |
-| --- | --- |
-| Download posts | On |
-| Copy media link | On |
-| Share media link | On |
-| Profile photo viewer (with save action) | On |
-| Hide Favorite action | Off |
-| Hide Repost action | Off |
-| Hide Message action | Off |
-| Hide profile Follow button | Off |
-| Hide profile Message button | Off |
-| Hide membership badge | Off |
-| Hide suggested users | Off |
-| Hide membership promotions | Off |
-| Hide promotional cards | Off |
-| Force full-resolution photos | Off |
-| Disable video autoplay | Off |
-| Always unmute videos | Off |
-| Block usage analytics | Off |
-| Block marketing attribution | Off |
+Select each patch independently in Morphe when applying the bundle. Four patches
+are selected by default; the other fourteen are opt-in. The selections below are
+installer defaults, not a list of settings currently enabled on your device.
 
 Selecting any feature adds a shared **Patch Settings** entry above VSCO's Settings
 menu. Only installed features appear there. Selected optional UI, media and
@@ -76,43 +64,119 @@ privacy features start enabled unless an existing saved preference disables them
 Deselecting a feature at patch time prevents it from taking effect, even if its
 old preference is still saved. Select it again to reuse that preference.
 
-Copy and Share are available independently of post downloads in the image post's
-three-dot menu; their optional row shortcuts use slots freed by hidden native
-actions. Download organization (remembered folder, optional username subfolders,
+### Download posts
+
+**Default selection: On.** Save post photos, videos and DSCO media. Photos use the
+encoded source from VSCO's native image cache first: the original request if
+full-resolution mode is enabled, otherwise the native display request. If the
+source is unavailable or its format does not match the destination, the existing
+direct download path is used. Video and DSCO saving use the direct download path.
+
+### Copy media link
+
+**Default selection: On.** Copy a tracking-clean direct-media link from the image
+post's three-dot menu, independently of post downloads. An optional action-row
+shortcut uses a slot freed by hiding a native action.
+
+### Share media link
+
+**Default selection: On.** Share an original-media link from the image post's
+three-dot menu, independently of post downloads. An optional action-row shortcut
+uses a slot freed by hiding a native action.
+
+### Profile photo viewer
+
+**Default selection: On.** Long-press a profile picture to open the original
+photo using VSCO's native image loader. The small profile avatar stays unchanged.
+The viewer offers Download and Close; Download becomes available after the
+original source is cached and saves its original encoded format without another
+network request. The preview decode is limited to 4096 pixels on its longest
+edge for memory safety; the saved source is not resized. If the cache entry is
+evicted, reopen the viewer before downloading.
+
+### Force full-resolution photos
+
+**Default selection: Off.** Request the original photo URL for newly bound
+home-feed photos and opened posts, not profile grid thumbnails or detail
+previews. It may increase browsing data use. Reopen or refresh an already
+displayed post after changing the setting. Pairs with Download posts to save
+the original cached photo when available.
+
+### Hide Favorite action
+
+**Default selection: Off.** Hide the native Favorite action on post detail screens.
+
+### Hide Repost action
+
+**Default selection: Off.** Hide the native Repost action on post detail screens.
+
+### Hide Message action
+
+**Default selection: Off.** Hide the native Message action on post detail screens.
+
+### Hide profile Follow button
+
+**Default selection: Off.** Hide the Follow/Following button on profiles.
+
+### Hide profile Message button
+
+**Default selection: Off.** Hide the Message button and its divider on profiles.
+
+### Hide membership badge
+
+**Default selection: Off.** Hide membership badges on profiles.
+
+### Hide suggested users
+
+**Default selection: Off.** Hide suggested-user carousels and follow suggestions.
+
+### Hide membership promotions
+
+**Default selection: Off.** Hide membership prompts and upgrade cards.
+
+### Hide promotional cards
+
+**Default selection: Off.** Hide editor, preset, recipe and studio promotional cards.
+
+### Disable video autoplay
+
+**Default selection: Off.** Disable automatic video playback.
+
+### Always unmute videos
+
+**Default selection: Off.** Keep video playback unmuted.
+
+### Block usage analytics
+
+**Default selection: Off.** Disable selected usage analytics integrations.
+
+### Block marketing attribution
+
+**Default selection: Off.** Disable selected marketing attribution integrations.
+
+### Shared download settings and diagnostics
+
+Download organization (remembered folder, optional username subfolders,
 filename template and timestamp) is shared by post downloads and profile photo
 saving, rather than listed as standalone patches. Filename templates support
 `{id}`, `{username}`, `{type}`, and `{timestamp}`. Location is never used in
 filenames or folder organization.
 
-The optional **Force full-resolution photos** patch requests the original
-photo URL for newly bound home-feed photos and opened posts, not profile grid
-thumbnails or detail previews. It may increase browsing data use. Reopen or
-refresh an already displayed post after changing the setting. Download posts
-tries to save the encoded source from VSCO's native image cache first: the
-original request when full-resolution mode is enabled, otherwise the native
-display request. If the source is unavailable or its format does not match
-the destination, the existing direct download path is used. Video and DSCO
-saving are unchanged. Diagnostics include the local source-cache outcome
-(HIT, MISS or NOT_ATTEMPTED).
-
-Long-press a profile picture with **Profile photo viewer** installed to request
-the original photo via VSCO's native image loader. The small profile avatar
-stays unchanged. Download becomes available after the original source is cached
-and saves its original encoded format, without another network request. If the
-cache entry is evicted, reopen the viewer before downloading.
-
+Diagnostics include the local source-cache outcome (HIT, MISS or NOT_ATTEMPTED).
 If a download fails after starting, open **Patch Settings → Copy download
 diagnostics** and paste the report into your bug report. The last 20 completed
 transfers are stored locally with their stage, error category, HTTP status (if
 available), byte count, URL normalization and query-preservation categories, and
 best-effort fixed authorization error categories, but no URLs, filenames,
-usernames, destination paths, account credentials or response bodies. Use **Clear download diagnostics** to
-remove the history. Nothing is uploaded automatically.
+usernames, destination paths, account credentials or response bodies. Use **Clear
+download diagnostics** to remove the history. Nothing is uploaded automatically.
 
-When upgrading from the old combined patch, explicitly select any previously
-used optional UI, media or privacy feature to retain it. If removing all patches,
-turn off "Disable video autoplay" first if previously enabled, so that its saved
-native autoplay setting can be restored before the extension is removed.
+### Upgrading from the old combined patch
+
+Explicitly select any previously used optional UI, media or privacy feature to
+retain it. If removing all patches, turn off "Disable video autoplay" first if
+previously enabled, so that its saved native autoplay setting can be restored
+before the extension is removed.
 
 ## Build
 
